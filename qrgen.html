@@ -1,0 +1,2104 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบสร้างป้าย QR Code ถุงเงิน (Thai QR Payment Generator)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt & Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS (xlsx) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- JSZip & FileSaver -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Canvas Preview Responsive Wrapper */
+        #preview-canvas {
+            width: 100%;
+            max-width: 390px;
+            height: auto;
+            aspect-ratio: 600 / 1280;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.25);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <header class="bg-gradient-to-r from-[#0b3563] via-[#135091] to-[#1b70c2] text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/25 shadow-inner">
+                    <i data-lucide="qr-code" class="w-6 h-6 text-amber-300"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-xl font-bold tracking-tight flex flex-wrap items-center gap-2">
+                        ระบบสร้างป้าย QR Code ถุงเงิน
+                        <span class="text-[11px] font-semibold bg-emerald-500 text-white px-2.5 py-0.5 rounded-full shadow-sm">EMVCo Tag 30</span>
+                    </h1>
+                    <p class="text-xs text-sky-100">รองรับไฟล์รายงานแบ่งกลุ่ม "สาขางาน:" (.xlsm / .xlsx) • สร้าง QR พร้อมเพย์ถุงเงิน • บันทึกรูปตามรหัสธุรกรรม</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openVerifyModal()" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-medium transition flex items-center gap-1.5 border border-white/20">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-300"></i>
+                    <span>ตรวจสอบ EMVCo</span>
+                </button>
+                <button onclick="loadDemoGroupedData()" class="px-3 py-2 rounded-xl bg-sky-400/20 hover:bg-sky-400/30 text-white text-xs font-medium transition flex items-center gap-1.5 border border-sky-200/30">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-200"></i>
+                    <span>โหลดตัวอย่างตามภาพ</span>
+                </button>
+                <button onclick="downloadSampleGroupedExcel()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold transition flex items-center gap-1.5 shadow">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>โหลดไฟล์ตัวอย่าง Excel</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- Offscreen Container for QRCode.js generation -->
+    <div id="offscreen-qr-holder" class="fixed -left-[9999px] -top-[9999px] pointer-events-none"></div>
+
+    <!-- Main Layout -->
+    <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT & CENTER PANEL (7 cols) -->
+            <div class="xl:col-span-7 flex flex-col gap-6">
+
+                <!-- 1. ตั้งค่าบัญชีถุงเงิน และข้อความบนป้าย -->
+                <section id="settings-section" class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden transition-all duration-200">
+                    <div class="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-[#003D7A] text-white font-bold text-sm flex items-center justify-center">1</span>
+                            <h2 class="font-bold text-slate-800 text-sm sm:text-base">ตั้งค่าบัญชีถุงเงิน และข้อความบนป้าย</h2>
+                            <span id="settings-lock-badge" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 border border-slate-300/70">
+                                <i data-lucide="lock" class="w-3 h-3 text-slate-600"></i>
+                                <span>ล็อกการแก้ไข</span>
+                            </span>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- ปุ่มโหมดล็อก (ค่าเริ่มต้น) -->
+                            <button id="btn-edit-settings" type="button" onclick="enterSettingsEditMode()"
+                                class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                <span>แก้ไขตั้งค่า</span>
+                            </button>
+
+                            <!-- ปุ่มโหมดกำลังแก้ไข (ซ่อนไว้ตอนเริ่มต้น) -->
+                            <button id="btn-save-settings" type="button" onclick="saveSettings()"
+                                class="hidden px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                                <span>บันทึกการตั้งค่า</span>
+                            </button>
+                            <button id="btn-cancel-settings" type="button" onclick="cancelSettingsEdit()"
+                                class="hidden px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition flex items-center gap-1">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                <span>ยกเลิก</span>
+                            </button>
+
+                            <!-- ปุ่มคืนค่าเริ่มต้น -->
+                            <button id="btn-reset-settings" type="button" onclick="openResetConfirmModal()"
+                                class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-300 hover:border-rose-300 text-xs font-medium transition flex items-center gap-1">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                <span>คืนค่าเริ่มต้น</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="settings-fields-container" class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/40 transition-colors">
+                        <!-- ชื่อหน่วยงานหลัก -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อหน่วยงาน / สถานศึกษา (หัวข้อตัวหนา)</label>
+                            <input type="text" id="cfg-org-name" value="วิทยาลัยเทคนิคสุพรรณบุรี" disabled
+                                class="setting-control w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium transition">
+                        </div>
+
+                        <!-- ชื่อบัญชี -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อบัญชี (ตั้งค่าได้)</label>
+                            <input type="text" id="cfg-account-name" value="เทคนิคสุพรรณบุรี" disabled
+                                class="setting-control w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium transition">
+                        </div>
+
+                        <!-- รหัสร้านค้า Ref 1 -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">รหัสร้านค้าถุงเงิน (Ref 1 - Tag 30.02)</label>
+                            <input type="text" id="cfg-ref1" value="Q30994009X0521880HD" disabled
+                                class="setting-control w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-mono transition">
+                        </div>
+
+                        <!-- Biller ID -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Biller ID (Tag 30.01 - กรุงไทย/ถุงเงิน)</label>
+                            <input type="text" id="cfg-biller-id" value="010753700088205" disabled
+                                class="setting-control w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-mono transition">
+                        </div>
+
+                        <!-- การกำหนดยอดเงินชำระ -->
+                        <div class="md:col-span-2 bg-sky-50/70 border border-sky-200/80 rounded-xl p-3.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                                <label class="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                                    <i data-lucide="banknote" class="w-4 h-4 text-sky-600"></i> การกำหนดยอดเงินชำระ (บาท)
+                                    <span class="text-[10px] font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">แก้ไขได้ตลอดเวลา</span>
+                                </label>
+                                <select id="cfg-amount-mode" onchange="handleAmountModeChange(false); onLiveAmountChange();"
+                                    class="text-xs px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-slate-800 cursor-pointer font-semibold focus:ring-2 focus:ring-sky-500 transition">
+                                    <option value="single">ยอดเงินเท่ากันทุกคน</option>
+                                    <option value="prefix">แยกตามรหัสขึ้นต้น (เช่น 2 = ปวช., 3 = ปวส.)</option>
+                                    <option value="excel">ใช้ยอดเงินจากไฟล์ Excel (หากไม่มีใช้ค่าเริ่มต้น)</option>
+                                </select>
+                            </div>
+
+                            <!-- โหมดยอดเดียว -->
+                            <div id="amount-box-single" class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                                <div class="relative">
+                                    <input type="number" step="0.01" id="cfg-amount" value="6500" oninput="onLiveAmountChange()"
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-bold pr-12 transition">
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">บาท</span>
+                                </div>
+                                <p class="text-xs text-slate-500">ระบบจะใส่ยอดเงิน <span class="font-semibold text-slate-700">ทศนิยม 2 ตำแหน่ง</span> ลงใน Tag 54 ของ QR อัตโนมัติ</p>
+                            </div>
+
+                            <!-- โหมดแยกตามรหัสนำหน้า -->
+                            <div id="amount-box-prefix" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">รหัสขึ้นต้นด้วย 2 (ปวช.)</label>
+                                    <input type="number" step="0.01" id="cfg-amount-2" value="4500" oninput="onLiveAmountChange()"
+                                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 text-sm font-bold transition">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">รหัสขึ้นต้นด้วย 3 (ปวส.)</label>
+                                    <input type="number" step="0.01" id="cfg-amount-3" value="6500" oninput="onLiveAmountChange()"
+                                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 text-sm font-bold transition">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">รหัสอื่นๆ (ค่าเริ่มต้น)</label>
+                                    <input type="number" step="0.01" id="cfg-amount-other" value="6500" oninput="onLiveAmountChange()"
+                                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 text-sm font-bold transition">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ตัวเลือกการแสดงผลบนป้าย -->
+                        <div class="md:col-span-2 flex flex-wrap items-center gap-4 pt-1">
+                            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" id="opt-show-applicant" checked disabled class="setting-control rounded text-sky-600 focus:ring-sky-500 w-4 h-4 cursor-not-allowed">
+                                <span>แสดงชื่อผู้สมัคร</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" id="opt-show-major" checked disabled class="setting-control rounded text-sky-600 focus:ring-sky-500 w-4 h-4 cursor-not-allowed">
+                                <span>แสดงสาขางาน</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" id="opt-show-ref1" checked disabled class="setting-control rounded text-sky-600 focus:ring-sky-500 w-4 h-4 cursor-not-allowed">
+                                <span>แสดงรหัสร้านค้า</span>
+                            </label>
+                            <div class="flex items-center gap-1.5 ml-auto">
+                                <span class="text-xs text-slate-500">นามสกุลไฟล์:</span>
+                                <select id="opt-img-format" disabled class="setting-control text-xs px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-100 text-slate-600 cursor-not-allowed font-bold transition">
+                                    <option value="jpg">JPG (.jpg)</option>
+                                    <option value="png">PNG (.png)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. นำเข้าไฟล์ Excel (Smart Parser) -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+                    <div class="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-sm flex items-center justify-center">2</span>
+                            <h2 class="font-bold text-slate-800 text-sm sm:text-base">นำเข้าไฟล์ Excel (.xlsm, .xlsx, .xls, .csv)</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="detected-mode-badge" class="text-[11px] font-semibold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+                                โหมด: แบ่งกลุ่ม "สาขางาน:"
+                            </span>
+                            <span id="total-count-badge" class="text-xs font-bold bg-sky-100 text-sky-800 px-3 py-1 rounded-full">
+                                ทั้งหมด 4 รายการ
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="p-5">
+                        <!-- Dropzone -->
+                        <div id="dropzone" onclick="document.getElementById('excel-input').click()"
+                            class="border-2 border-dashed border-sky-300 hover:border-sky-500 bg-sky-50/40 hover:bg-sky-50 rounded-2xl p-5 text-center cursor-pointer transition group">
+                            <input type="file" id="excel-input" accept=".xlsm,.xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)">
+                            <div class="w-12 h-12 rounded-full bg-sky-100 text-sky-600 group-hover:scale-110 transition mx-auto flex items-center justify-center mb-2">
+                                <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                            </div>
+                            <p class="text-sm font-bold text-slate-700">คลิกเพื่อเลือกไฟล์ Excel (.xlsm / .xlsx) หรือลากไฟล์มาวางที่นี่</p>
+                            <p class="text-xs text-slate-500 mt-1">ตรวจจับอัตโนมัติทั้งไฟล์แบบ <span class="font-semibold text-sky-700">แบ่งกลุ่มตาม "สาขางาน:"</span> (ช่อง 3 รหัสผู้สมัคร, ช่อง 4 ชื่อ-นามสกุล) และ <span class="font-semibold text-slate-700">ตารางมาตรฐาน</span></p>
+                        </div>
+
+                        <!-- แผงตั้งค่า Smart Parser (แสดงและปรับแต่งได้ตลอดเวลา) -->
+                        <div class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-2">
+                                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-sky-600"></i>
+                                    <span class="text-xs font-bold text-slate-700">ตั้งค่าการอ่านโครงสร้างไฟล์ Excel:</span>
+                                    <span id="current-file-name" class="text-xs text-sky-700 font-semibold"></span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <select id="parser-mode" onchange="onParserModeChange()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800">
+                                        <option value="grouped">1. โหมดรายงานแบ่งกลุ่มตาม "สาขางาน:" (ไฟล์ .xlsm)</option>
+                                        <option value="standard">2. โหมดตารางมาตรฐาน (หัวตารางแถวเดียว)</option>
+                                    </select>
+                                    <button id="btn-reparse" onclick="reparseCurrentWorkbook()" class="hidden px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg transition">
+                                        ประมวลผลใหม่
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- ตัวเลือกสำหรับโหมด 1: รายงานแบ่งกลุ่ม "สาขางาน:" -->
+                            <div id="parser-config-grouped" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">ช่องที่เก็บ รหัสผู้สมัคร</label>
+                                    <select id="grp-col-id" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">
+                                        <option value="0">ช่องที่ 1 (Col A)</option>
+                                        <option value="1">ช่องที่ 2 (Col B)</option>
+                                        <option value="2" selected>ช่องที่ 3 (Col C - ค่าเริ่มต้น)</option>
+                                        <option value="3">ช่องที่ 4 (Col D)</option>
+                                        <option value="4">ช่องที่ 5 (Col E)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">ช่องที่เก็บ ชื่อ-นามสกุล</label>
+                                    <select id="grp-col-name" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">
+                                        <option value="1">ช่องที่ 2 (Col B)</option>
+                                        <option value="2">ช่องที่ 3 (Col C)</option>
+                                        <option value="3" selected>ช่องที่ 4 (Col D - ค่าเริ่มต้น)</option>
+                                        <option value="4">ช่องที่ 5 (Col E)</option>
+                                        <option value="5">ช่องที่ 6 (Col F)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">การแสดงชื่อสาขางาน</label>
+                                    <select id="grp-strip-prefix" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">
+                                        <option value="strip" selected>ตัด "สาขางาน:" ออก (เช่น 3010101 - เทคนิคเครื่องกล)</option>
+                                        <option value="keep">แสดงเต็ม (เช่น สาขางาน: 3010101 - เทคนิคเครื่องกล)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer pb-1.5">
+                                        <input type="checkbox" id="grp-all-sheets" checked onchange="reparseCurrentWorkbook()" class="rounded text-sky-600 w-4 h-4">
+                                        <span>อ่านทุกชีตในไฟล์ Excel</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- ตัวเลือกสำหรับโหมด 2: ตารางมาตรฐาน -->
+                            <div id="parser-config-standard" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">คอลัมน์ รหัสผู้สมัคร</label>
+                                    <select id="std-col-id" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">คอลัมน์ รายชื่อผู้สมัคร</label>
+                                    <select id="std-col-name" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">คอลัมน์ สาขาวิชา</label>
+                                    <select id="std-col-major" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">คอลัมน์ ยอดเงิน (ถ้ามี)</label>
+                                    <select id="std-col-amount" onchange="reparseCurrentWorkbook()" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"></select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- เพิ่มรายชื่อด้วยตนเอง -->
+                        <div class="mt-4 pt-4 border-t border-slate-100">
+                            <p class="text-xs font-semibold text-slate-600 mb-2">เพิ่มรายชื่อผู้สมัครเพิ่มเติมด้วยตนเอง:</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                <input type="text" id="add-id" placeholder="รหัสผู้สมัคร (เช่น 30101680077)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono">
+                                <input type="text" id="add-name" placeholder="ชื่อ-นามสกุลผู้สมัคร" class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                                <input type="text" id="add-major" placeholder="สาขางาน (เช่น 3010101 - เทคนิคเครื่องกล)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                                <button onclick="addManualApplicant()" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition flex items-center justify-center gap-1">
+                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่ม
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- แถบค้นหา กรองสาขา และปุ่มดาวน์โหลดชุดใหญ่ -->
+                        <div class="mt-5 pt-4 border-t border-slate-200 flex flex-col gap-3">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 min-w-[180px]">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="search-input" oninput="renderTable()" placeholder="ค้นหารหัสผู้สมัคร หรือ ชื่อ-นามสกุล..."
+                                        class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500">
+                                </div>
+                                <select id="filter-major" onchange="onFilterMajorChange()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white max-w-[260px]">
+                                    <option value="">ทุกสาขางาน</option>
+                                </select>
+                                <button onclick="selectFilteredRows(true)" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition">
+                                    เลือกที่กรอง
+                                </button>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/80 p-3 rounded-xl">
+                                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                                    <input type="checkbox" id="opt-zip-folders" checked disabled class="setting-control rounded text-emerald-600 w-4 h-4 cursor-not-allowed">
+                                    <span>จัดโฟลเดอร์แยกตามสาขางานในไฟล์ ZIP</span>
+                                </label>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button onclick="downloadSelectedAsZip()" id="btn-download-zip"
+                                        class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-md transition flex items-center gap-1.5">
+                                        <i data-lucide="file-archive" class="w-4 h-4"></i>
+                                        <span>ดาวน์โหลด ZIP (<span id="selected-count">4</span> รูป)</span>
+                                    </button>
+                                    <button onclick="downloadSelectedIndividually()" id="btn-download-batch"
+                                        class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow transition flex items-center gap-1.5">
+                                        <i data-lucide="images" class="w-4 h-4"></i>
+                                        <span>โหลดแยกทีละไฟล์</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar -->
+                        <div id="batch-progress-box" class="hidden mt-3 p-3.5 bg-sky-50 border border-sky-200 rounded-xl">
+                            <div class="flex items-center justify-between text-xs font-bold text-sky-900 mb-1.5">
+                                <span id="batch-progress-label">กำลังสร้างรูปภาพ...</span>
+                                <span id="batch-progress-percent">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-sky-200 rounded-full overflow-hidden">
+                                <div id="batch-progress-bar" class="h-full bg-sky-600 transition-all duration-100" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- ตารางรายชื่อ -->
+                        <div class="mt-4 overflow-x-auto border border-slate-200 rounded-xl max-h-[430px]">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-100 text-slate-700 sticky top-0 z-10 border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-3 w-10 text-center">
+                                            <input type="checkbox" id="select-all-checkbox" checked onchange="toggleSelectAllVisible(this.checked)" class="rounded text-sky-600 w-4 h-4">
+                                        </th>
+                                        <th class="p-3 font-bold">รหัสผู้สมัคร / ธุรกรรม</th>
+                                        <th class="p-3 font-bold">ชื่อ-นามสกุลผู้สมัคร</th>
+                                        <th class="p-3 font-bold">สาขางาน</th>
+                                        <th class="p-3 font-bold text-right">ยอดเงิน</th>
+                                        <th class="p-3 font-bold text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="applicants-tbody" class="divide-y divide-slate-100 bg-white">
+                                    <!-- Render by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- RIGHT PANEL: Live High-Res Canvas Preview (5 cols) -->
+            <div class="xl:col-span-5 flex flex-col items-center">
+                <div class="w-full bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden sticky top-20">
+                    <div class="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-amber-500 text-white font-bold text-sm flex items-center justify-center">3</span>
+                            <div>
+                                <h2 class="font-bold text-slate-800 text-sm sm:text-base">ตัวอย่างป้าย QR Code (600×1280px)</h2>
+                                <p class="text-[11px] text-slate-500">ชื่อไฟล์ที่จะบันทึก: <span id="preview-filename-label" class="font-mono font-bold text-sky-700">30101680076.jpg</span></p>
+                            </div>
+                        </div>
+                        <button onclick="downloadCurrentPreview()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow transition flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>บันทึกรูปนี้</span>
+                        </button>
+                    </div>
+
+                    <div class="p-4 sm:p-5 bg-slate-200/70 flex flex-col items-center justify-center">
+                        <!-- HTML5 Canvas High-Resolution Render Target -->
+                        <canvas id="preview-canvas" width="600" height="1280"></canvas>
+                        <p class="text-[11px] text-slate-500 mt-3 text-center">
+                            คลิกที่รายชื่อในตารางด้านซ้ายเพื่อเปลี่ยนดูตัวอย่างของแต่ละคนได้ทันที
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal ตรวจสอบโค้ด EMVCo Payload -->
+    <div id="verify-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="bg-[#003D7A] text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+                    <i data-lucide="code-2" class="w-5 h-5 text-amber-300"></i> ตรวจสอบโครงสร้าง EMVCo Payload (Thai QR Tag 30)
+                </h3>
+                <button onclick="document.getElementById('verify-modal').classList.add('hidden')" class="text-white/80 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 text-xs">
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Payload ของรายการที่กำลังแสดงตัวอย่างอยู่ตอนนี้:</label>
+                    <textarea id="modal-current-payload" readonly rows="3" class="w-full p-3 rounded-xl bg-slate-100 border border-slate-300 font-mono text-xs text-slate-800 break-all"></textarea>
+                    <button onclick="copyPayloadText()" class="mt-2 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold inline-flex items-center gap-1.5">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> คัดลอก Payload
+                    </button>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+                    <div class="font-bold text-emerald-900 mb-1 flex items-center gap-1.5">
+                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> ผลการตรวจสอบเทียบกับสตริงตัวอย่างต้นฉบับ:
+                    </div>
+                    <div id="modal-verify-result" class="mt-1.5 font-mono text-[11px] bg-white p-2.5 rounded-lg border border-emerald-200 break-all text-slate-800"></div>
+                </div>
+
+                <div id="modal-tag-breakdown" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 font-mono text-[11px] space-y-1 max-h-48 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal ยืนยันการคืนค่าเริ่มต้น -->
+    <div id="reset-confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-base">ยืนยันการคืนค่าเริ่มต้น?</h3>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                            การตั้งค่าบัญชีถุงเงินทั้งหมดจะถูกย้อนกลับไปเป็นค่าเริ่มต้นของระบบ:
+                        </p>
+                        <ul class="mt-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+                            <li>• <span class="font-semibold">ชื่อหน่วยงาน:</span> วิทยาลัยเทคนิคสุพรรณบุรี</li>
+                            <li>• <span class="font-semibold">ชื่อบัญชี:</span> เทคนิคสุพรรณบุรี</li>
+                            <li>• <span class="font-semibold">รหัสร้านค้า:</span> Q30994009X0521880HD</li>
+                            <li>• <span class="font-semibold">ยอดเงิน:</span> 6,500 บาท</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-slate-50 px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeResetConfirmModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition">
+                    ยกเลิก
+                </button>
+                <button type="button" onclick="confirmResetSettings()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                    <span>ยืนยันคืนค่าเริ่มต้น</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // 1. EMVCo / Thai QR Payment (Tag 30) & CRC16-CCITT (False) Engine
+        // ============================================================================
+
+        function computeCRC16(str) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < str.length; i++) {
+                crc ^= (str.charCodeAt(i) << 8);
+                for (let j = 0; j < 8; j++) {
+                    if ((crc & 0x8000) !== 0) {
+                        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                    } else {
+                        crc = (crc << 1) & 0xFFFF;
+                    }
+                }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function formatTLV(tag, value) {
+            const valStr = String(value);
+            const len = valStr.length.toString().padStart(2, '0');
+            return `${tag}${len}${valStr}`;
+        }
+
+        function buildThungNgernPayload({ billerId, ref1, ref2, amount }) {
+            const tag00 = formatTLV('00', '01');
+            const tag01 = formatTLV('01', '11');
+
+            const sub00 = formatTLV('00', 'A000000677010112');
+            const sub01 = formatTLV('01', String(billerId || '').trim());
+            const sub02 = formatTLV('02', String(ref1 || '').trim());
+            const sub03 = formatTLV('03', String(ref2 || '').trim());
+            const tag30 = formatTLV('30', `${sub00}${sub01}${sub02}${sub03}`);
+
+            const tag53 = formatTLV('53', '764');
+
+            const numAmount = parseFloat(amount);
+            const tag54 = (!isNaN(numAmount) && numAmount > 0)
+                ? formatTLV('54', numAmount.toFixed(2))
+                : '';
+
+            const tag58 = formatTLV('58', 'TH');
+            const sub62_07 = formatTLV('07', '0000');
+            const tag62 = formatTLV('62', sub62_07);
+
+            const rawWithoutCRC = `${tag00}${tag01}${tag30}${tag53}${tag54}${tag58}${tag62}6304`;
+            const crc = computeCRC16(rawWithoutCRC);
+
+            return `${rawWithoutCRC}${crc}`;
+        }
+
+        // ============================================================================
+        // 2. Application State & Demo Data (ตรงตามภาพตัวอย่าง)
+        // ============================================================================
+        let applicants = [
+            { id: '30101680076', name: 'ณัฐวุฒิ โพธิ์อ้น', major: '3010101 - เทคนิคเครื่องกล', type: 'ปกติ (ปวช.)', customAmount: null, selected: true },
+            { id: '30101680077', name: 'ธนกฤต สุพรรณภูมิ', major: '3010101 - เทคนิคเครื่องกล', type: 'ปกติ (ปวช.)', customAmount: null, selected: true },
+            { id: '30109680012', name: 'ปนัดดา ศรีสุพรรณ', major: '3010901 - เทคโนโลยีสารสนเทศ', type: 'ปกติ (ปวส.)', customAmount: null, selected: true },
+            { id: '20104680045', name: 'กิตติศักดิ์ ใจดี', major: '2010401 - ช่างไฟฟ้ากำลัง', type: 'ปกติ (ปวช.)', customAmount: null, selected: true }
+        ];
+
+        let activePreviewIndex = 0;
+        let currentWorkbook = null;
+        let currentUploadedFileName = '';
+        let previewRenderTimer = null;
+
+        // ============================================================================
+        // 2.1 Settings Lock / Unlock & LocalStorage Persistence
+        // ============================================================================
+        const SETTINGS_STORAGE_KEY = 'thungngern_qr_settings_v1';
+
+        const DEFAULT_SETTINGS = {
+            orgName: 'วิทยาลัยเทคนิคสุพรรณบุรี',
+            accountName: 'เทคนิคสุพรรณบุรี',
+            ref1: 'Q30994009X0521880HD',
+            billerId: '010753700088205',
+            amountMode: 'single',
+            amount: '6500',
+            amount2: '4500',
+            amount3: '6500',
+            amountOther: '6500',
+            showApplicant: true,
+            showMajor: true,
+            showRef1: true,
+            imgFormat: 'jpg',
+            zipFolders: true
+        };
+
+        let savedSettings = { ...DEFAULT_SETTINGS };
+        let isSettingsEditing = false;
+
+        function readSettingsFromForm() {
+            return {
+                orgName: document.getElementById('cfg-org-name').value.trim() || DEFAULT_SETTINGS.orgName,
+                accountName: document.getElementById('cfg-account-name').value.trim() || DEFAULT_SETTINGS.accountName,
+                ref1: document.getElementById('cfg-ref1').value.trim(),
+                billerId: document.getElementById('cfg-biller-id').value.trim(),
+                amountMode: document.getElementById('cfg-amount-mode').value,
+                amount: document.getElementById('cfg-amount').value,
+                amount2: document.getElementById('cfg-amount-2').value,
+                amount3: document.getElementById('cfg-amount-3').value,
+                amountOther: document.getElementById('cfg-amount-other').value,
+                showApplicant: document.getElementById('opt-show-applicant').checked,
+                showMajor: document.getElementById('opt-show-major').checked,
+                showRef1: document.getElementById('opt-show-ref1').checked,
+                imgFormat: document.getElementById('opt-img-format').value,
+                zipFolders: document.getElementById('opt-zip-folders').checked
+            };
+        }
+
+        function applySettingsToForm(cfg) {
+            document.getElementById('cfg-org-name').value = cfg.orgName;
+            document.getElementById('cfg-account-name').value = cfg.accountName;
+            document.getElementById('cfg-ref1').value = cfg.ref1;
+            document.getElementById('cfg-biller-id').value = cfg.billerId;
+            document.getElementById('cfg-amount-mode').value = cfg.amountMode;
+            document.getElementById('cfg-amount').value = cfg.amount;
+            document.getElementById('cfg-amount-2').value = cfg.amount2;
+            document.getElementById('cfg-amount-3').value = cfg.amount3;
+            document.getElementById('cfg-amount-other').value = cfg.amountOther;
+            document.getElementById('opt-show-applicant').checked = cfg.showApplicant;
+            document.getElementById('opt-show-major').checked = cfg.showMajor;
+            document.getElementById('opt-show-ref1').checked = cfg.showRef1;
+            document.getElementById('opt-img-format').value = cfg.imgFormat;
+            document.getElementById('opt-zip-folders').checked = cfg.zipFolders;
+            handleAmountModeChange(true);
+        }
+
+        function setSettingsLockState(locked) {
+            isSettingsEditing = !locked;
+            const controls = document.querySelectorAll('.setting-control');
+            const badge = document.getElementById('settings-lock-badge');
+            const container = document.getElementById('settings-fields-container');
+            const section = document.getElementById('settings-section');
+
+            const btnEdit = document.getElementById('btn-edit-settings');
+            const btnSave = document.getElementById('btn-save-settings');
+            const btnCancel = document.getElementById('btn-cancel-settings');
+
+            controls.forEach(el => {
+                el.disabled = locked;
+                if (locked) {
+                    el.classList.add('bg-slate-100', 'text-slate-600', 'cursor-not-allowed');
+                    el.classList.remove('bg-white', 'text-slate-800', 'cursor-pointer');
+                } else {
+                    el.classList.remove('bg-slate-100', 'text-slate-600', 'cursor-not-allowed');
+                    if (el.type === 'checkbox') {
+                        el.classList.add('cursor-pointer');
+                    } else {
+                        el.classList.add('bg-white', 'text-slate-800');
+                    }
+                }
+            });
+
+            if (locked) {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 border border-slate-300/70';
+                badge.innerHTML = '<i data-lucide="lock" class="w-3 h-3 text-slate-600"></i><span>ล็อกการแก้ไข</span>';
+                container.classList.add('bg-slate-50/40');
+                section.classList.remove('ring-2', 'ring-amber-400');
+
+                btnEdit.classList.remove('hidden');
+                btnSave.classList.add('hidden');
+                btnCancel.classList.add('hidden');
+            } else {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300';
+                badge.innerHTML = '<i data-lucide="unlock" class="w-3 h-3 text-amber-600"></i><span>กำลังแก้ไขตั้งค่า</span>';
+                container.classList.remove('bg-slate-50/40');
+                section.classList.add('ring-2', 'ring-amber-400');
+
+                btnEdit.classList.add('hidden');
+                btnSave.classList.remove('hidden');
+                btnCancel.classList.remove('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        function enterSettingsEditMode() {
+            setSettingsLockState(false);
+            document.getElementById('cfg-org-name').focus();
+            showToast('ปลดล็อกการตั้งค่าแล้ว แก้ไขเสร็จแล้วกรุณากด "บันทึกการตั้งค่า"', 'info');
+        }
+
+        function saveSettings() {
+            savedSettings = readSettingsFromForm();
+            applySettingsToForm(savedSettings);
+            try {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(savedSettings));
+            } catch (e) {
+                console.warn('LocalStorage unavailable:', e);
+            }
+            setSettingsLockState(true);
+            updateFilenamePreview();
+            renderTable();
+            schedulePreviewRender();
+            showToast('บันทึกการตั้งค่าเรียบร้อยแล้ว');
+        }
+
+        function cancelSettingsEdit() {
+            const currentAmountValues = {
+                amountMode: document.getElementById('cfg-amount-mode').value,
+                amount: document.getElementById('cfg-amount').value,
+                amount2: document.getElementById('cfg-amount-2').value,
+                amount3: document.getElementById('cfg-amount-3').value,
+                amountOther: document.getElementById('cfg-amount-other').value
+            };
+            applySettingsToForm({ ...savedSettings, ...currentAmountValues });
+            setSettingsLockState(true);
+            showToast('ยกเลิกการแก้ไขข้อมูลบัญชี กลับไปใช้ค่าที่บันทึกล่าสุดแล้ว', 'info');
+        }
+
+        function onLiveAmountChange() {
+            savedSettings.amountMode = document.getElementById('cfg-amount-mode').value;
+            savedSettings.amount = document.getElementById('cfg-amount').value;
+            savedSettings.amount2 = document.getElementById('cfg-amount-2').value;
+            savedSettings.amount3 = document.getElementById('cfg-amount-3').value;
+            savedSettings.amountOther = document.getElementById('cfg-amount-other').value;
+            try {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(savedSettings));
+            } catch (e) {
+                console.warn('LocalStorage unavailable:', e);
+            }
+            renderTable();
+            schedulePreviewRender();
+        }
+
+        function openResetConfirmModal() {
+            document.getElementById('reset-confirm-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeResetConfirmModal() {
+            document.getElementById('reset-confirm-modal').classList.add('hidden');
+        }
+
+        function confirmResetSettings() {
+            savedSettings = { ...DEFAULT_SETTINGS };
+            applySettingsToForm(savedSettings);
+            try {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(savedSettings));
+            } catch (e) {
+                console.warn('LocalStorage unavailable:', e);
+            }
+            setSettingsLockState(true);
+            closeResetConfirmModal();
+            updateFilenamePreview();
+            renderTable();
+            schedulePreviewRender();
+            showToast('คืนค่าเริ่มต้นเรียบร้อยแล้ว');
+        }
+
+        function loadPersistedSettings() {
+            try {
+                const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    savedSettings = { ...DEFAULT_SETTINGS, ...parsed };
+                }
+            } catch (e) {
+                savedSettings = { ...DEFAULT_SETTINGS };
+            }
+            applySettingsToForm(savedSettings);
+            setSettingsLockState(true);
+        }
+
+        // ============================================================================
+        // 3. Smart Excel Parser (รองรับโหมดแบ่งกลุ่ม "สาขางาน:" และโหมดตารางมาตรฐาน)
+        // ============================================================================
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            processWorkbookFile(file);
+            event.target.value = '';
+        }
+
+        // Drag & Drop support
+        const dropzone = document.getElementById('dropzone');
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('border-sky-600', 'bg-sky-100/70');
+        });
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('border-sky-600', 'bg-sky-100/70');
+        });
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-sky-600', 'bg-sky-100/70');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processWorkbookFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        function processWorkbookFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    currentWorkbook = wb;
+                    currentUploadedFileName = file.name;
+
+                    document.getElementById('current-file-name').textContent = `(${file.name})`;
+                    document.getElementById('btn-reparse').classList.remove('hidden');
+
+                    // ตรวจจับอัตโนมัติว่าไฟล์มีคำว่า "สาขางาน:" หรือไม่
+                    const isGroupedReport = detectGroupedReportFormat(wb);
+                    const modeSelect = document.getElementById('parser-mode');
+                    modeSelect.value = isGroupedReport ? 'grouped' : 'standard';
+
+                    if (!isGroupedReport) {
+                        populateStandardColumnSelectors(wb);
+                    }
+
+                    onParserModeChange(false);
+                    reparseCurrentWorkbook();
+                } catch (err) {
+                    console.error(err);
+                    showToast('ไม่สามารถอ่านไฟล์ Excel ได้ กรุณาตรวจสอบรูปแบบไฟล์', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function detectGroupedReportFormat(wb) {
+            for (const sheetName of wb.SheetNames) {
+                const ws = wb.Sheets[sheetName];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                for (let r = 0; r < Math.min(rows.length, 40); r++) {
+                    const rowStr = (rows[r] || []).join(' ');
+                    if (rowStr.includes('สาขางาน:') || rowStr.includes('สาขางาน :')) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function onParserModeChange(shouldReparse = true) {
+            const mode = document.getElementById('parser-mode').value;
+            document.getElementById('parser-config-grouped').classList.toggle('hidden', mode !== 'grouped');
+            document.getElementById('parser-config-standard').classList.toggle('hidden', mode !== 'standard');
+            document.getElementById('detected-mode-badge').textContent =
+                mode === 'grouped' ? 'โหมด: แบ่งกลุ่ม "สาขางาน:"' : 'โหมด: ตารางมาตรฐาน';
+
+            if (mode === 'standard' && currentWorkbook) {
+                populateStandardColumnSelectors(currentWorkbook);
+            }
+            if (shouldReparse && currentWorkbook) {
+                reparseCurrentWorkbook();
+            }
+        }
+
+        function reparseCurrentWorkbook() {
+            if (!currentWorkbook) return;
+            const mode = document.getElementById('parser-mode').value;
+            let parsedList = [];
+
+            if (mode === 'grouped') {
+                parsedList = parseGroupedReportWorkbook(currentWorkbook);
+            } else {
+                parsedList = parseStandardTableWorkbook(currentWorkbook);
+            }
+
+            if (parsedList.length === 0) {
+                showToast('ไม่พบข้อมูลผู้สมัครตามรูปแบบที่เลือก ลองสลับโหมดการอ่านหรือปรับตำแหน่งช่องคอลัมน์', 'error');
+                return;
+            }
+
+            applicants = parsedList;
+            activePreviewIndex = 0;
+            updateMajorFilterDropdown();
+            renderTable();
+            schedulePreviewRender();
+            showToast(`นำเข้าข้อมูลสำเร็จทั้งหมด ${applicants.length} รายการ!`);
+        }
+
+        /**
+         * โหมด 1: อ่านไฟล์รายงานแบบแบ่งกลุ่มตาม "สาขางาน:"
+         */
+        function parseGroupedReportWorkbook(wb) {
+            const colIdIdx = parseInt(document.getElementById('grp-col-id').value, 10);
+            const colNameIdx = parseInt(document.getElementById('grp-col-name').value, 10);
+            const stripPrefix = document.getElementById('grp-strip-prefix').value === 'strip';
+            const readAllSheets = document.getElementById('grp-all-sheets').checked;
+
+            const sheetsToRead = readAllSheets ? wb.SheetNames : [wb.SheetNames[0]];
+            const results = [];
+
+            for (const sheetName of sheetsToRead) {
+                const ws = wb.Sheets[sheetName];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+                let currentMajor = sheetName;
+                let currentType = '';
+
+                for (let r = 0; r < rows.length; r++) {
+                    const row = rows[r] || [];
+                    const cellsText = row.map(c => String(c ?? '').trim());
+
+                    // 1. ตรวจสอบว่าเป็นแถวหัวกลุ่ม "สาขางาน:" หรือไม่
+                    const majorCell = cellsText.find(txt => /^สาขางาน\s*:/.test(txt));
+                    if (majorCell) {
+                        currentMajor = stripPrefix
+                            ? majorCell.replace(/^สาขางาน\s*:\s*/i, '').trim()
+                            : majorCell.trim();
+
+                        // ตรวจสอบว่ามี "ประเภท:" ในแถวเดียวกันหรือไม่
+                        const typeCell = cellsText.find(txt => /^ประเภท\s*:/.test(txt));
+                        currentType = typeCell ? typeCell.replace(/^ประเภท\s*:\s*/i, '').trim() : '';
+                        continue;
+                    }
+
+                    // 2. ดึงค่าจากช่องรหัสผู้สมัคร (ค่าเริ่มต้นช่อง 3 = index 2) และช่องชื่อ (ค่าเริ่มต้นช่อง 4 = index 3)
+                    const rawId = cellsText[colIdIdx] || '';
+                    const rawName = cellsText[colNameIdx] || '';
+
+                    // ข้ามแถวว่าง หรือแถวหัวตาราง
+                    if (!rawId || !rawName) continue;
+                    if (
+                        rawId.includes('รหัส') ||
+                        rawName.includes('ชื่อ') ||
+                        rawName.includes('สกุล') ||
+                        rawId.includes('ลำดับ')
+                    ) {
+                        continue;
+                    }
+
+                    // ตรวจสอบว่ารหัสผู้สมัครมีตัวเลข (ป้องกันแถวสรุปยอดท้ายตาราง)
+                    if (!/\d{4,}/.test(rawId)) continue;
+
+                    results.push({
+                        id: rawId,
+                        name: rawName,
+                        major: currentMajor,
+                        type: currentType,
+                        customAmount: null,
+                        selected: true
+                    });
+                }
+            }
+
+            return results;
+        }
+
+        /**
+         * โหมด 2: อ่านไฟล์ตารางมาตรฐาน (หัวตารางแถวเดียว)
+         */
+        function populateStandardColumnSelectors(wb) {
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (!rows || rows.length === 0) return;
+
+            const headers = Object.keys(rows[0]);
+            const selId = document.getElementById('std-col-id');
+            const selName = document.getElementById('std-col-name');
+            const selMajor = document.getElementById('std-col-major');
+            const selAmount = document.getElementById('std-col-amount');
+
+            [selId, selName, selMajor, selAmount].forEach(s => s.innerHTML = '');
+            selMajor.innerHTML = '<option value="">-- ไม่ระบุ --</option>';
+            selAmount.innerHTML = '<option value="">-- ใช้ค่าตั้งต้น --</option>';
+
+            headers.forEach(h => {
+                [selId, selName, selMajor, selAmount].forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = h;
+                    opt.textContent = h;
+                    s.appendChild(opt);
+                });
+            });
+
+            const findCol = (kws) => headers.find(h => kws.some(k => h.toLowerCase().includes(k)));
+            selId.value = findCol(['รหัสผู้สมัคร', 'รหัสธุรกรรม', 'รหัส', 'id', 'code']) || headers[0];
+            selName.value = findCol(['รายชื่อ', 'ชื่อ-สกุล', 'ชื่อ-นามสกุล', 'ชื่อผู้สมัคร', 'ชื่อ', 'name']) || headers[1] || headers[0];
+            const detMajor = findCol(['สาขางาน', 'สาขา', 'แผนก', 'major']);
+            if (detMajor) selMajor.value = detMajor;
+            const detAmt = findCol(['ยอดเงิน', 'จำนวนเงิน', 'ราคา', 'amount']);
+            if (detAmt) selAmount.value = detAmt;
+        }
+
+        function parseStandardTableWorkbook(wb) {
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            const colId = document.getElementById('std-col-id').value;
+            const colName = document.getElementById('std-col-name').value;
+            const colMajor = document.getElementById('std-col-major').value;
+            const colAmount = document.getElementById('std-col-amount').value;
+
+            return rows
+                .map(r => {
+                    const id = String(r[colId] ?? '').trim();
+                    const name = String(r[colName] ?? '').trim();
+                    const major = colMajor ? String(r[colMajor] ?? '').trim() : '';
+                    const customAmount = (colAmount && r[colAmount] !== '') ? parseFloat(String(r[colAmount]).replace(/,/g, '')) : null;
+                    return { id, name, major, type: '', customAmount, selected: true };
+                })
+                .filter(item => item.id !== '' && item.name !== '');
+        }
+
+        // ============================================================================
+        // 4. High-Resolution HTML5 Canvas Renderer (600 x 1280 px)
+        // ============================================================================
+
+        function getAmountForApplicant(item) {
+            const mode = document.getElementById('cfg-amount-mode').value;
+            if (mode === 'excel' && item.customAmount !== null && !isNaN(parseFloat(item.customAmount))) {
+                return parseFloat(item.customAmount);
+            }
+            if (mode === 'prefix') {
+                const idStr = String(item.id || '').trim();
+                if (idStr.startsWith('2')) return parseFloat(document.getElementById('cfg-amount-2').value) || 0;
+                if (idStr.startsWith('3')) return parseFloat(document.getElementById('cfg-amount-3').value) || 0;
+                return parseFloat(document.getElementById('cfg-amount-other').value) || 0;
+            }
+            return parseFloat(document.getElementById('cfg-amount').value) || 0;
+        }
+
+        function formatThaiMoney(amount) {
+            const num = parseFloat(amount) || 0;
+            return Number.isInteger(num)
+                ? num.toLocaleString('en-US')
+                : num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        /**
+         * สร้างภาพ QR Code เป็น Canvas แยกเพื่อนำไปวาดลงบนป้ายหลักด้วยความคมชัดสูงสุด
+         */
+        function generateQrCodeCanvas(payloadText, size = 340) {
+            return new Promise((resolve) => {
+                const holder = document.getElementById('offscreen-qr-holder');
+                holder.innerHTML = '';
+                new QRCode(holder, {
+                    text: payloadText,
+                    width: size,
+                    height: size,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+
+                // QRCode.js สร้าง <canvas> ทันทีแบบ synchronous
+                const qrCanvas = holder.querySelector('canvas');
+                if (qrCanvas) {
+                    resolve(qrCanvas);
+                } else {
+                    setTimeout(() => resolve(holder.querySelector('canvas')), 30);
+                }
+            });
+        }
+
+        function drawRoundedRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        function drawTopRoundedRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.lineTo(x + w, y + h);
+            ctx.lineTo(x, y + h);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        /**
+         * ตัดข้อความอัตโนมัติหากยาวเกินความกว้างที่กำหนด
+         */
+        function drawFittedText(ctx, text, x, y, maxWidth, baseFont, minFontSize = 18) {
+            let fontSize = parseInt(baseFont.match(/(\d+)px/)[1], 10);
+            let currentFont = baseFont;
+            ctx.font = currentFont;
+            while (ctx.measureText(text).width > maxWidth && fontSize > minFontSize) {
+                fontSize -= 1;
+                currentFont = baseFont.replace(/\d+px/, `${fontSize}px`);
+                ctx.font = currentFont;
+            }
+            ctx.fillText(text, x, y);
+        }
+
+        /**
+         * วาดป้าย Thai QR Payment ถุงเงินฉบับสมบูรณ์ลงบน Canvas ขนาด 600 x 1280 px
+         */
+        async function drawPosterToCanvas(canvas, item) {
+            const ctx = canvas.getContext('2d');
+            const W = 600;
+            const H = 1280;
+            canvas.width = W;
+            canvas.height = H;
+
+            const orgName = document.getElementById('cfg-org-name').value.trim() || 'วิทยาลัยเทคนิคสุพรรณบุรี';
+            const accName = document.getElementById('cfg-account-name').value.trim() || 'เทคนิคสุพรรณบุรี';
+            const ref1 = document.getElementById('cfg-ref1').value.trim();
+            const billerId = document.getElementById('cfg-biller-id').value.trim();
+            const showApplicant = document.getElementById('opt-show-applicant').checked;
+            const showMajor = document.getElementById('opt-show-major').checked;
+            const showRef1 = document.getElementById('opt-show-ref1').checked;
+
+            const amount = getAmountForApplicant(item);
+            const ref2 = String(item.id || '').trim();
+            const payload = buildThungNgernPayload({ billerId, ref1, ref2, amount });
+
+            // 1. พื้นหลังสีฟ้าไล่เฉดสไตล์ถุงเงิน
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+            bgGrad.addColorStop(0, '#5DC7F7');
+            bgGrad.addColorStop(0.32, '#3BA8EE');
+            bgGrad.addColorStop(0.72, '#1F81D8');
+            bgGrad.addColorStop(1, '#1464BC');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, W, H);
+
+            // แสงฟุ้งตกแต่งพื้นหลัง
+            const glow1 = ctx.createRadialGradient(80, 90, 10, 80, 90, 260);
+            glow1.addColorStop(0, 'rgba(255,255,255,0.35)');
+            glow1.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = glow1;
+            ctx.fillRect(0, 0, W, 400);
+
+            const glow2 = ctx.createRadialGradient(520, 320, 10, 520, 320, 300);
+            glow2.addColorStop(0, 'rgba(255,255,255,0.2)');
+            glow2.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = glow2;
+            ctx.fillRect(150, 50, 450, 600);
+
+            // 2. มุมขวาบน: แถบโลโก้กรุงไทย (Krungthai)
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(472, 0);
+            ctx.lineTo(W, 0);
+            ctx.lineTo(W, 114);
+            ctx.quadraticCurveTo(490, 108, 472, 0);
+            ctx.closePath();
+            const ktbGrad = ctx.createLinearGradient(475, 0, W, 114);
+            ktbGrad.addColorStop(0, '#00A9E0');
+            ktbGrad.addColorStop(1, '#0072B5');
+            ctx.fillStyle = ktbGrad;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+            ctx.stroke();
+
+            // สัญลักษณ์นกวายุภักษ์สีขาวอย่างย่อ
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.moveTo(548, 18);
+            ctx.quadraticCurveTo(535, 28, 540, 42);
+            ctx.quadraticCurveTo(546, 34, 556, 35);
+            ctx.quadraticCurveTo(550, 44, 555, 53);
+            ctx.quadraticCurveTo(563, 44, 574, 43);
+            ctx.quadraticCurveTo(564, 36, 566, 22);
+            ctx.quadraticCurveTo(556, 26, 548, 18);
+            ctx.fill();
+
+            ctx.font = '700 15px Prompt, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText('กรุงไทย', 556, 74);
+            ctx.restore();
+
+            // 3. ส่วนหัวแบนเนอร์: ไอคอนถุงเงิน + สแกนง่าย! + น้องวายุ
+            // 3.1 กล่องไอคอนถุงเงินด้านซ้าย
+            ctx.save();
+            ctx.translate(105, 84);
+            ctx.rotate(-0.18);
+            drawRoundedRect(ctx, -38, -38, 76, 76, 16);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#BAE6FD';
+            ctx.stroke();
+
+            // วงกลมเหรียญทอง
+            ctx.beginPath();
+            ctx.arc(0, -8, 20, 0, Math.PI * 2);
+            ctx.fillStyle = '#FACC15';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#EAB308';
+            ctx.stroke();
+
+            ctx.fillStyle = '#0C4A6E';
+            ctx.font = '800 22px Prompt, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('฿', 0, -7);
+
+            ctx.fillStyle = '#0369A1';
+            ctx.font = '800 13px Prompt, sans-serif';
+            ctx.fillText('ถุงเงิน', 0, 23);
+            ctx.restore();
+
+            // 3.2 มาสคอตน้องวายุด้านขวา
+            ctx.save();
+            ctx.translate(486, 86);
+            ctx.beginPath();
+            ctx.arc(0, 0, 38, 0, Math.PI * 2);
+            ctx.fillStyle = '#0095D9';
+            ctx.fill();
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.stroke();
+
+            // ใบหน้าสีขาว
+            ctx.beginPath();
+            ctx.ellipse(0, 4, 25, 22, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+
+            // ตา
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.arc(-9, 1, 3.5, 0, Math.PI * 2);
+            ctx.arc(9, 1, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ปากสีเหลือง
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.moveTo(-5, 8);
+            ctx.lineTo(5, 8);
+            ctx.lineTo(0, 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 3.3 ข้อความ "สแกนง่าย!" ขอบขาวหนา
+            ctx.save();
+            ctx.translate(298, 92);
+            ctx.rotate(-0.04);
+            ctx.font = '800 54px Prompt, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 11;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.strokeText('สแกนง่าย!', 0, 0);
+            ctx.fillStyle = '#15437E';
+            ctx.fillText('สแกนง่าย!', 0, 0);
+            ctx.restore();
+
+            // 4. แถบแบนเนอร์สีเหลืองทอง "จ่ายได้ครบทุกแอปฯ ธนาคาร วอลเล็ต และ พอยท์*"
+            const bannerX = 36;
+            const bannerY = 132;
+            const bannerW = W - 72;
+            const bannerH = 148;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 45, 105, 0.28)';
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetY = 6;
+            drawRoundedRect(ctx, bannerX, bannerY, bannerW, bannerH, 28);
+            const goldGrad = ctx.createLinearGradient(0, bannerY, 0, bannerY + bannerH);
+            goldGrad.addColorStop(0, '#FFE45E');
+            goldGrad.addColorStop(1, '#FFC700');
+            ctx.fillStyle = goldGrad;
+            ctx.fill();
+            ctx.restore();
+
+            drawRoundedRect(ctx, bannerX, bannerY, bannerW, bannerH, 28);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#FFF7C2';
+            ctx.stroke();
+
+            // ข้อความบนแถบเหลือง
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.lineJoin = 'round';
+            ctx.font = '800 27px Prompt, sans-serif';
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.strokeText('จ่ายได้ครบทุกแอปฯ ธนาคาร', W / 2, bannerY + 38);
+            ctx.fillStyle = '#0F172A';
+            ctx.fillText('จ่ายได้ครบทุกแอปฯ ธนาคาร', W / 2, bannerY + 38);
+
+            ctx.font = '800 27px Prompt, sans-serif';
+            ctx.strokeText('วอลเล็ต และ พอยท์*', W / 2, bannerY + 74);
+            ctx.fillText('วอลเล็ต และ พอยท์*', W / 2, bannerY + 74);
+            ctx.restore();
+
+            // แถบแคปซูลโลโก้พันธมิตรสีขาว
+            drawRoundedRect(ctx, bannerX + 18, bannerY + 92, bannerW - 36, 40, 20);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+
+            // วาดโลโก้พันธมิตรย่อในแคปซูล
+            ctx.save();
+            ctx.textBaseline = 'middle';
+            const pillY = bannerY + 112;
+            // AIS Point
+            drawRoundedRect(ctx, bannerX + 28, pillY - 13, 56, 26, 13);
+            ctx.fillStyle = '#E11D48';
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 10px Prompt, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('เอไอเอสพอยท์', bannerX + 56, pillY);
+
+            // MAAI
+            ctx.fillStyle = '#A21CAF';
+            ctx.font = '800 15px Prompt, sans-serif';
+            ctx.fillText('MAAI', bannerX + 122, pillY);
+
+            // Bangchak
+            ctx.fillStyle = '#65A30D';
+            ctx.font = '700 13px Prompt, sans-serif';
+            ctx.fillText('bangchak', bannerX + 195, pillY);
+
+            // Max Card
+            drawRoundedRect(ctx, bannerX + 245, pillY - 12, 74, 24, 6);
+            ctx.fillStyle = '#059669';
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px Prompt, sans-serif';
+            ctx.fillText('max CARD', bannerX + 282, pillY);
+
+            // Global
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bannerX + 332, pillY - 11, 66, 22);
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '800 12px Prompt, sans-serif';
+            ctx.fillText('Global', bannerX + 365, pillY);
+
+            // J Point
+            ctx.beginPath();
+            ctx.arc(bannerX + 432, pillY, 13, 0, Math.PI * 2);
+            ctx.strokeStyle = '#D97706';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.fillStyle = '#B45309';
+            ctx.font = '800 14px Prompt, sans-serif';
+            ctx.fillText('J', bannerX + 432, pillY + 1);
+            ctx.restore();
+
+            // 5. การ์ดหลักสีขาวตรงกลาง (THAI QR PAYMENT Card)
+            const cardX = 36;
+            const cardY = 302;
+            const cardW = W - 72;
+            const cardH = 918;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(7, 36, 78, 0.30)';
+            ctx.shadowBlur = 24;
+            ctx.shadowOffsetY = 10;
+            drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 30);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.restore();
+
+            // แถบหัวการ์ดสีน้ำเงินเข้ม #003D7A
+            const headerH = 84;
+            drawTopRoundedRect(ctx, cardX, cardY, cardW, headerH, 30);
+            ctx.fillStyle = '#003D7A';
+            ctx.fill();
+
+            // ไอคอน THAI QR สีขาวในแถบน้ำเงิน
+            const iconX = 186;
+            const iconY = cardY + 18;
+            drawRoundedRect(ctx, iconX, iconY, 48, 48, 10);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+
+            ctx.strokeStyle = '#003D7A';
+            ctx.lineWidth = 3.5;
+            ctx.strokeRect(iconX + 7, iconY + 7, 13, 13);
+            ctx.strokeRect(iconX + 28, iconY + 7, 13, 13);
+            ctx.strokeRect(iconX + 7, iconY + 28, 13, 13);
+            ctx.fillStyle = '#00A9E0';
+            ctx.fillRect(iconX + 27, iconY + 27, 8, 8);
+            ctx.fillRect(iconX + 35, iconY + 35, 8, 8);
+
+            // ข้อความ THAI QR PAYMENT
+            ctx.save();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'left';
+            ctx.font = '700 24px Prompt, sans-serif';
+            ctx.fillText('THAI QR', iconX + 62, cardY + 41);
+            ctx.font = '500 19px Prompt, sans-serif';
+            ctx.fillText('PAYMENT', iconX + 62, cardY + 65);
+            ctx.restore();
+
+            // 6. โลโก้ PromptPay และ CROSS-BORDER QR PAYMENT
+            const ppY = cardY + 106;
+            // กรอบ PromptPay
+            ctx.save();
+            drawRoundedRect(ctx, 138, ppY, 154, 48, 6);
+            ctx.strokeStyle = '#003D7A';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#003D7A';
+            ctx.font = '700 10px Prompt, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('พร้อมเพย์', 284, ppY + 13);
+
+            ctx.textAlign = 'left';
+            ctx.font = '800 19px Prompt, sans-serif';
+            ctx.fillText('Prompt', 148, ppY + 36);
+
+            drawRoundedRect(ctx, 224, ppY + 18, 56, 23, 4);
+            ctx.fillStyle = '#0095D9';
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '800 18px Prompt, sans-serif';
+            ctx.fillText('Pay', 233, ppY + 36);
+
+            // Cross-Border QR
+            drawRoundedRect(ctx, 308, ppY + 3, 42, 42, 8);
+            ctx.fillStyle = '#0077B6';
+            ctx.fill();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(315, ppY + 10, 10, 10);
+            ctx.strokeRect(333, ppY + 10, 10, 10);
+            ctx.strokeRect(315, ppY + 28, 10, 10);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(333, ppY + 28, 10, 10);
+
+            ctx.fillStyle = '#003D7A';
+            ctx.font = '800 11px Prompt, sans-serif';
+            ctx.fillText('CROSS-BORDER', 358, ppY + 17);
+            ctx.fillText('QR PAYMENT', 358, ppY + 30);
+            ctx.fillStyle = '#0095D9';
+            ctx.font = '500 10px Prompt, sans-serif';
+            ctx.fillText('pay like a local', 358, ppY + 42);
+            ctx.restore();
+
+            // 7. วาดรูป QR Code ความละเอียดสูงตรงกลาง
+            const qrSize = 330;
+            const qrX = (W - qrSize) / 2;
+            const qrY = cardY + 172;
+            const qrCanvas = await generateQrCodeCanvas(payload, qrSize);
+            if (qrCanvas) {
+                ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+            }
+
+            // วาดโลโก้ Thai QR ตรงกลางภาพ QR Code
+            const centerBoxSize = 62;
+            const cx = W / 2 - centerBoxSize / 2;
+            const cy = qrY + qrSize / 2 - centerBoxSize / 2;
+            ctx.save();
+            drawRoundedRect(ctx, cx, cy, centerBoxSize, centerBoxSize, 14);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.stroke();
+
+            ctx.strokeStyle = '#003D7A';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(cx + 11, cy + 11, 15, 15);
+            ctx.strokeRect(cx + 36, cy + 11, 15, 15);
+            ctx.strokeRect(cx + 11, cy + 36, 15, 15);
+            ctx.fillStyle = '#00A9E0';
+            ctx.fillRect(cx + 35, cy + 35, 9, 9);
+            ctx.fillRect(cx + 43, cy + 43, 9, 9);
+            ctx.restore();
+
+            // 8. ข้อมูลรายละเอียดด้านล่าง QR Code
+            let curY = qrY + qrSize + 44;
+            const contentMaxW = cardW - 64;
+
+            // ชื่อหน่วยงานหลัก
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0F172A';
+            drawFittedText(ctx, orgName, W / 2, curY, contentMaxW, '800 30px Prompt, sans-serif', 20);
+            curY += 38;
+
+            // ชื่อบัญชี
+            ctx.fillStyle = '#334155';
+            drawFittedText(ctx, `ชื่อบัญชี : ${accName}`, W / 2, curY, contentMaxW, '600 22px Prompt, sans-serif', 16);
+            curY += 22;
+
+            // กล่องข้อมูลผู้สมัคร (ชื่อผู้สมัคร + สาขางาน) ด้านล่างชื่อบัญชี
+            const hasApplicantLine = showApplicant && item.name;
+            const hasMajorLine = showMajor && item.major;
+
+            if (hasApplicantLine || hasMajorLine) {
+                const boxH = (hasApplicantLine && hasMajorLine) ? 78 : 46;
+                const boxX = cardX + 28;
+                const boxW = cardW - 56;
+
+                drawRoundedRect(ctx, boxX, curY, boxW, boxH, 16);
+                ctx.fillStyle = '#F0F9FF';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#BAE6FD';
+                ctx.stroke();
+
+                let innerY = curY + 30;
+                if (hasApplicantLine) {
+                    ctx.fillStyle = '#003D7A';
+                    drawFittedText(ctx, `ชื่อผู้สมัคร : ${item.name}`, W / 2, innerY, boxW - 28, '700 21px Prompt, sans-serif', 15);
+                    innerY += 32;
+                }
+                if (hasMajorLine) {
+                    ctx.fillStyle = '#334155';
+                    drawFittedText(ctx, `สาขา : ${item.major}`, W / 2, innerY, boxW - 28, '600 18px Prompt, sans-serif', 14);
+                }
+
+                curY += boxH + 26;
+            } else {
+                curY += 16;
+            }
+
+            // รหัสร้านค้า
+            if (showRef1 && ref1) {
+                ctx.fillStyle = '#64748B';
+                drawFittedText(ctx, `รหัสร้านค้า : ${ref1}`, W / 2, curY, contentMaxW, '500 18px Prompt, sans-serif', 14);
+                curY += 26;
+            }
+            ctx.restore();
+
+            // 9. ส่วนท้ายการ์ด: ยอดเงิน และ รหัสธุรกรรมถุงเงิน (ชิดซ้าย-ขวา)
+            const footerTopY = cardY + cardH - 125;
+            const leftMargin = cardX + 34;
+            const rightMargin = cardX + cardW - 34;
+
+            // เส้นคั่นบางๆ
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(leftMargin, footerTopY - 14);
+            ctx.lineTo(rightMargin, footerTopY - 14);
+            ctx.stroke();
+
+            // แถวยอดเงิน
+            ctx.save();
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#334155';
+            ctx.font = '500 22px Prompt, sans-serif';
+            ctx.fillText('ยอดเงิน', leftMargin, footerTopY + 26);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '700 22px Prompt, sans-serif';
+            const bahtText = ' บาท';
+            const bahtWidth = ctx.measureText(bahtText).width;
+            ctx.fillText(bahtText, rightMargin, footerTopY + 26);
+
+            ctx.font = '800 38px Prompt, sans-serif';
+            ctx.fillText(formatThaiMoney(amount), rightMargin - bahtWidth, footerTopY + 28);
+
+            // แถวรหัสธุรกรรมถุงเงิน (รหัสผู้สมัคร)
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#334155';
+            ctx.font = '500 21px Prompt, sans-serif';
+            ctx.fillText('รหัสธุรกรรมถุงเงิน', leftMargin, footerTopY + 74);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '700 23px Prompt, sans-serif';
+            ctx.fillText(ref2, rightMargin, footerTopY + 74);
+            ctx.restore();
+
+            // 10. ข้อความหมายเหตุด้านล่างสุดบนพื้นสีฟ้า
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '500 16px Prompt, sans-serif';
+            ctx.shadowColor = 'rgba(0, 30, 70, 0.45)';
+            ctx.shadowBlur = 4;
+            ctx.fillText('*เงื่อนไขการรับชำระด้วยพอยท์เป็นไปตามที่ธนาคารและพันธมิตรกำหนด', W / 2, H - 24);
+            ctx.restore();
+
+            return payload;
+        }
+
+        function schedulePreviewRender() {
+            if (previewRenderTimer) clearTimeout(previewRenderTimer);
+            previewRenderTimer = setTimeout(() => {
+                renderCurrentPreview();
+            }, 60);
+        }
+
+        async function renderCurrentPreview() {
+            const canvas = document.getElementById('preview-canvas');
+            const item = applicants[activePreviewIndex] || {
+                id: '30101680076',
+                name: 'ณัฐวุฒิ โพธิ์อ้น',
+                major: '3010101 - เทคนิคเครื่องกล'
+            };
+            updateFilenamePreview();
+            await drawPosterToCanvas(canvas, item);
+        }
+
+        function updateFilenamePreview() {
+            const item = applicants[activePreviewIndex] || { id: '30101680076' };
+            const ext = document.getElementById('opt-img-format').value;
+            document.getElementById('preview-filename-label').textContent = `${sanitizeFileName(item.id)}.${ext}`;
+        }
+
+        // ============================================================================
+        // 5. Table, Filtering & Actions
+        // ============================================================================
+
+        function handleAmountModeChange(skipRender = false) {
+            const mode = document.getElementById('cfg-amount-mode').value;
+            document.getElementById('amount-box-single').classList.toggle('hidden', mode !== 'single' && mode !== 'excel');
+            document.getElementById('amount-box-prefix').classList.toggle('hidden', mode !== 'prefix');
+            if (!skipRender) {
+                schedulePreviewRender();
+                renderTable();
+            }
+        }
+
+        function updateMajorFilterDropdown() {
+            const select = document.getElementById('filter-major');
+            const prev = select.value;
+            const majors = [...new Set(applicants.map(a => a.major).filter(Boolean))];
+
+            select.innerHTML = `<option value="">ทุกสาขางาน (${applicants.length} คน)</option>`;
+            majors.forEach(m => {
+                const count = applicants.filter(a => a.major === m).length;
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = `${m} (${count})`;
+                select.appendChild(opt);
+            });
+
+            if (majors.includes(prev)) select.value = prev;
+        }
+
+        function getFilteredApplicantsWithIndex() {
+            const search = document.getElementById('search-input').value.trim().toLowerCase();
+            const majorFilter = document.getElementById('filter-major').value;
+
+            return applicants
+                .map((item, index) => ({ item, index }))
+                .filter(({ item }) => {
+                    const matchMajor = !majorFilter || item.major === majorFilter;
+                    const matchSearch = !search ||
+                        String(item.id).toLowerCase().includes(search) ||
+                        String(item.name).toLowerCase().includes(search) ||
+                        String(item.major).toLowerCase().includes(search);
+                    return matchMajor && matchSearch;
+                });
+        }
+
+        function onFilterMajorChange() {
+            const filtered = getFilteredApplicantsWithIndex();
+            if (filtered.length > 0 && !filtered.some(f => f.index === activePreviewIndex)) {
+                activePreviewIndex = filtered[0].index;
+                schedulePreviewRender();
+            }
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('applicants-tbody');
+            const filtered = getFilteredApplicantsWithIndex();
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">ไม่พบข้อมูลผู้สมัครที่ตรงกับเงื่อนไขการค้นหา</td></tr>`;
+                updateCounters();
+                return;
+            }
+
+            filtered.forEach(({ item, index }) => {
+                const isPreviewing = index === activePreviewIndex;
+                const amount = getAmountForApplicant(item);
+
+                const tr = document.createElement('tr');
+                tr.className = `transition cursor-pointer ${isPreviewing ? 'bg-sky-50/95 font-medium' : 'hover:bg-slate-50'}`;
+                tr.onclick = (e) => {
+                    if (e.target.tagName !== 'INPUT' && !e.target.closest('button')) {
+                        activePreviewIndex = index;
+                        renderTable();
+                        schedulePreviewRender();
+                    }
+                };
+
+                tr.innerHTML = `
+                    <td class="p-2.5 text-center">
+                        <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleRowSelect(${index}, this.checked)" class="rounded text-sky-600 w-4 h-4">
+                    </td>
+                    <td class="p-2.5 font-mono font-bold text-sky-800 whitespace-nowrap">
+                        ${escapeHtml(item.id)}
+                        ${isPreviewing ? '<span class="ml-1.5 text-[10px] bg-sky-600 text-white px-1.5 py-0.5 rounded">กำลังดู</span>' : ''}
+                    </td>
+                    <td class="p-2.5 text-slate-800">${escapeHtml(item.name)}</td>
+                    <td class="p-2.5 text-slate-600">${escapeHtml(item.major || '-')}</td>
+                    <td class="p-2.5 text-right font-bold text-slate-800 whitespace-nowrap">${formatThaiMoney(amount)} ฿</td>
+                    <td class="p-2.5 text-center whitespace-nowrap">
+                        <button onclick="previewSpecificRow(${index})" class="p-1.5 text-sky-600 hover:bg-sky-100 rounded-lg transition" title="ดูตัวอย่างป้าย">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="downloadSingleRow(${index})" class="p-1.5 text-emerald-600 hover:bg-emerald-100 rounded-lg transition" title="บันทึกรูป ${escapeHtml(item.id)}">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="deleteRow(${index})" class="p-1.5 text-rose-500 hover:bg-rose-100 rounded-lg transition" title="ลบรายการ">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            lucide.createIcons();
+            updateCounters();
+        }
+
+        function updateCounters() {
+            const selectedCount = applicants.filter(a => a.selected).length;
+            const filtered = getFilteredApplicantsWithIndex();
+            const allFilteredSelected = filtered.length > 0 && filtered.every(f => f.item.selected);
+
+            document.getElementById('total-count-badge').textContent = `ทั้งหมด ${applicants.length} รายการ`;
+            document.getElementById('selected-count').textContent = selectedCount;
+            document.getElementById('select-all-checkbox').checked = allFilteredSelected;
+        }
+
+        function toggleRowSelect(index, checked) {
+            applicants[index].selected = checked;
+            updateCounters();
+        }
+
+        function toggleSelectAllVisible(checked) {
+            const filtered = getFilteredApplicantsWithIndex();
+            filtered.forEach(({ item }) => {
+                item.selected = checked;
+            });
+            renderTable();
+        }
+
+        function selectFilteredRows(selectOnlyFiltered) {
+            const filteredIndices = new Set(getFilteredApplicantsWithIndex().map(f => f.index));
+            applicants.forEach((item, idx) => {
+                item.selected = selectOnlyFiltered ? filteredIndices.has(idx) : true;
+            });
+            renderTable();
+            showToast(`เลือกเฉพาะรายการที่กรองอยู่จำนวน ${filteredIndices.size} รายการ`, 'info');
+        }
+
+        function previewSpecificRow(index) {
+            activePreviewIndex = index;
+            renderTable();
+            schedulePreviewRender();
+        }
+
+        function deleteRow(index) {
+            applicants.splice(index, 1);
+            if (activePreviewIndex >= applicants.length) {
+                activePreviewIndex = Math.max(0, applicants.length - 1);
+            }
+            updateMajorFilterDropdown();
+            renderTable();
+            schedulePreviewRender();
+            showToast('ลบรายการเรียบร้อยแล้ว', 'info');
+        }
+
+        function addManualApplicant() {
+            const id = document.getElementById('add-id').value.trim();
+            const name = document.getElementById('add-name').value.trim();
+            const major = document.getElementById('add-major').value.trim();
+
+            if (!id || !name) {
+                showToast('กรุณากรอกรหัสผู้สมัครและชื่อ-นามสกุล', 'error');
+                return;
+            }
+
+            applicants.unshift({ id, name, major, type: '', customAmount: null, selected: true });
+            document.getElementById('add-id').value = '';
+            document.getElementById('add-name').value = '';
+            document.getElementById('add-major').value = '';
+
+            activePreviewIndex = 0;
+            updateMajorFilterDropdown();
+            renderTable();
+            schedulePreviewRender();
+            showToast(`เพิ่มข้อมูล ${name} (${id}) เรียบร้อยแล้ว`);
+        }
+
+        // ============================================================================
+        // 6. Image Export (Single, ZIP, Batch Individual)
+        // ============================================================================
+
+        function sanitizeFileName(name) {
+            return String(name || 'qrcode').replace(/[\\/:*?"<>|]/g, '_').trim();
+        }
+
+        function canvasToBlob(canvas, format) {
+            const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+            return new Promise((resolve) => {
+                canvas.toBlob((blob) => resolve(blob), mime, 0.94);
+            });
+        }
+
+        async function downloadCurrentPreview() {
+            const item = applicants[activePreviewIndex] || {
+                id: '30101680076',
+                name: 'ณัฐวุฒิ โพธิ์อ้น',
+                major: '3010101 - เทคนิคเครื่องกล'
+            };
+            const ext = document.getElementById('opt-img-format').value;
+            const filename = `${sanitizeFileName(item.id)}.${ext}`;
+
+            const canvas = document.getElementById('preview-canvas');
+            await drawPosterToCanvas(canvas, item);
+            const blob = await canvasToBlob(canvas, ext);
+            saveAs(blob, filename);
+            showToast(`บันทึกไฟล์ ${filename} เรียบร้อยแล้ว!`);
+        }
+
+        async function downloadSingleRow(index) {
+            const item = applicants[index];
+            if (!item) return;
+            activePreviewIndex = index;
+            renderTable();
+
+            const ext = document.getElementById('opt-img-format').value;
+            const filename = `${sanitizeFileName(item.id)}.${ext}`;
+            const canvas = document.getElementById('preview-canvas');
+            await drawPosterToCanvas(canvas, item);
+            const blob = await canvasToBlob(canvas, ext);
+            saveAs(blob, filename);
+            showToast(`บันทึกไฟล์ ${filename} สำเร็จ`);
+        }
+
+        async function downloadSelectedAsZip() {
+            const selectedItems = applicants.filter(a => a.selected);
+            if (selectedItems.length === 0) {
+                showToast('กรุณาเลือกรายชื่ออย่างน้อย 1 รายการ', 'error');
+                return;
+            }
+
+            const zip = new JSZip();
+            const ext = document.getElementById('opt-img-format').value;
+            const groupByMajor = document.getElementById('opt-zip-folders').checked;
+
+            const progressBox = document.getElementById('batch-progress-box');
+            const progressBar = document.getElementById('batch-progress-bar');
+            const progressLabel = document.getElementById('batch-progress-label');
+            const progressPercent = document.getElementById('batch-progress-percent');
+            const btnZip = document.getElementById('btn-download-zip');
+
+            progressBox.classList.remove('hidden');
+            btnZip.disabled = true;
+            btnZip.classList.add('opacity-60');
+
+            const offscreenCanvas = document.createElement('canvas');
+            const usedFileNames = new Map();
+
+            try {
+                for (let i = 0; i < selectedItems.length; i++) {
+                    const item = selectedItems[i];
+                    const pct = Math.round(((i + 1) / selectedItems.length) * 100);
+                    progressLabel.textContent = `กำลังสร้างภาพ (${i + 1}/${selectedItems.length}): ${item.id} - ${item.name}`;
+                    progressPercent.textContent = `${pct}%`;
+                    progressBar.style.width = `${pct}%`;
+
+                    await drawPosterToCanvas(offscreenCanvas, item);
+                    const blob = await canvasToBlob(offscreenCanvas, ext);
+
+                    let baseName = sanitizeFileName(item.id);
+                    const folderKey = groupByMajor && item.major ? sanitizeFileName(item.major) : '__root__';
+                    const uniqueKey = `${folderKey}/${baseName}`;
+
+                    if (usedFileNames.has(uniqueKey)) {
+                        const count = usedFileNames.get(uniqueKey) + 1;
+                        usedFileNames.set(uniqueKey, count);
+                        baseName = `${baseName}_${count}`;
+                    } else {
+                        usedFileNames.set(uniqueKey, 1);
+                    }
+
+                    const fileName = `${baseName}.${ext}`;
+                    if (groupByMajor && item.major) {
+                        zip.folder(sanitizeFileName(item.major)).file(fileName, blob);
+                    } else {
+                        zip.file(fileName, blob);
+                    }
+
+                    // คืนเฟรมให้ UI อัปเดตลื่นไหล
+                    if (i % 3 === 0) await new Promise(r => setTimeout(r, 10));
+                }
+
+                progressLabel.textContent = 'กำลังบีบอัดไฟล์ ZIP...';
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                saveAs(zipBlob, `QR_ThungNgern_${selectedItems.length}_รายการ.zip`);
+                showToast(`ดาวน์โหลด ZIP จำนวน ${selectedItems.length} รูปเรียบร้อยแล้ว!`);
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดระหว่างสร้างไฟล์ ZIP', 'error');
+            } finally {
+                btnZip.disabled = false;
+                btnZip.classList.remove('opacity-60');
+                setTimeout(() => progressBox.classList.add('hidden'), 1500);
+            }
+        }
+
+        async function downloadSelectedIndividually() {
+            const selectedItems = applicants.filter(a => a.selected);
+            if (selectedItems.length === 0) {
+                showToast('กรุณาเลือกรายชื่ออย่างน้อย 1 รายการ', 'error');
+                return;
+            }
+
+            const ext = document.getElementById('opt-img-format').value;
+            const progressBox = document.getElementById('batch-progress-box');
+            const progressBar = document.getElementById('batch-progress-bar');
+            const progressLabel = document.getElementById('batch-progress-label');
+            const progressPercent = document.getElementById('batch-progress-percent');
+
+            progressBox.classList.remove('hidden');
+            const offscreenCanvas = document.createElement('canvas');
+
+            try {
+                for (let i = 0; i < selectedItems.length; i++) {
+                    const item = selectedItems[i];
+                    const pct = Math.round(((i + 1) / selectedItems.length) * 100);
+                    progressLabel.textContent = `กำลังบันทึกไฟล์ (${i + 1}/${selectedItems.length}): ${item.id}.${ext}`;
+                    progressPercent.textContent = `${pct}%`;
+                    progressBar.style.width = `${pct}%`;
+
+                    await drawPosterToCanvas(offscreenCanvas, item);
+                    const blob = await canvasToBlob(offscreenCanvas, ext);
+                    saveAs(blob, `${sanitizeFileName(item.id)}.${ext}`);
+
+                    await new Promise(r => setTimeout(r, 320));
+                }
+                showToast(`ดาวน์โหลดแยกไฟล์ครบทั้ง ${selectedItems.length} รูปเรียบร้อยแล้ว!`);
+            } finally {
+                setTimeout(() => progressBox.classList.add('hidden'), 1500);
+            }
+        }
+
+        // ============================================================================
+        // 7. Demo Data, Sample Excel Export & Verification Modal
+        // ============================================================================
+
+        function loadDemoGroupedData() {
+            applicants = [
+                { id: '30101680076', name: 'ณัฐวุฒิ โพธิ์อ้น', major: '3010101 - เทคนิคเครื่องกล', type: 'ปกติ (ปวช.)', customAmount: null, selected: true },
+                { id: '30101680077', name: 'ธนกฤต สุพรรณภูมิ', major: '3010101 - เทคนิคเครื่องกล', type: 'ปกติ (ปวช.)', customAmount: null, selected: true },
+                { id: '30109680012', name: 'ปนัดดา ศรีสุพรรณ', major: '3010901 - เทคโนโลยีสารสนเทศ', type: 'ปกติ (ปวส.)', customAmount: null, selected: true },
+                { id: '20104680045', name: 'กิตติศักดิ์ ใจดี', major: '2010401 - ช่างไฟฟ้ากำลัง', type: 'ปกติ (ปวช.)', customAmount: null, selected: true }
+            ];
+            activePreviewIndex = 0;
+            document.getElementById('filter-major').value = '';
+            document.getElementById('search-input').value = '';
+            updateMajorFilterDropdown();
+            renderTable();
+            schedulePreviewRender();
+            showToast('โหลดข้อมูลตัวอย่างตามรูปแบบรายงานเรียบร้อยแล้ว');
+        }
+
+        function downloadSampleGroupedExcel() {
+            // สร้างไฟล์ Excel โครงสร้างเดียวกับรายงานจริง (หัวกลุ่ม สาขางาน: และข้อมูลในช่อง 3, 4)
+            const aoa = [
+                ['สาขางาน: 3010101 - เทคนิคเครื่องกล', '', '', '', '', 'ประเภท: ปกติ (ปวช.)', ''],
+                [1, '1729900736364', '30101680076', 'ณัฐวุฒิ โพธิ์อ้น', '', 'ยื่นใบสมัครแล้ว', '11/12/2568'],
+                [2, '1729900845123', '30101680077', 'ธนกฤต สุพรรณภูมิ', '', 'ยื่นใบสมัครแล้ว', '11/12/2568'],
+                [],
+                ['สาขางาน: 3010901 - เทคโนโลยีสารสนเทศ', '', '', '', '', 'ประเภท: ปกติ (ปวส.)', ''],
+                [1, '1720100512987', '30109680012', 'ปนัดดา ศรีสุพรรณ', '', 'ยื่นใบสมัครแล้ว', '12/12/2568'],
+                [2, '1720100634112', '30109680013', 'ชลธิชา มั่งมี', '', 'ยื่นใบสมัครแล้ว', '12/12/2568']
+            ];
+
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = [
+                { wch: 8 },
+                { wch: 18 },
+                { wch: 16 },
+                { wch: 26 },
+                { wch: 8 },
+                { wch: 18 },
+                { wch: 14 }
+            ];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อผู้สมัคร');
+            XLSX.writeFile(wb, 'ตัวอย่างไฟล์รายงาน_สาขางาน_ถุงเงิน.xlsx');
+            showToast('ดาวน์โหลดไฟล์ตัวอย่าง Excel (แบบแบ่งกลุ่มสาขางาน) เรียบร้อยแล้ว');
+        }
+
+        function openVerifyModal() {
+            const item = applicants[activePreviewIndex] || { id: '30101680076', name: 'ณัฐวุฒิ โพธิ์อ้น', major: '3010101 - เทคนิคเครื่องกล' };
+            const billerId = document.getElementById('cfg-biller-id').value.trim();
+            const ref1 = document.getElementById('cfg-ref1').value.trim();
+            const amount = getAmountForApplicant(item);
+
+            const currentPayload = buildThungNgernPayload({
+                billerId,
+                ref1,
+                ref2: item.id,
+                amount
+            });
+            document.getElementById('modal-current-payload').value = currentPayload;
+
+            const testExact = buildThungNgernPayload({
+                billerId: '010753700088205',
+                ref1: 'Q30994009X0521880HD',
+                ref2: '30101680076',
+                amount: 6500
+            });
+            const expectedExact = '00020101021130770016A00000067701011201150107537000882050219Q30994009X0521880HD031130101680076530376454076500.005802TH6208070400006304A9C9';
+            const isMatch = testExact === expectedExact;
+
+            document.getElementById('modal-verify-result').innerHTML = `
+                <div class="mb-1">${testExact}</div>
+                <div class="font-sans font-bold ${isMatch ? 'text-emerald-700' : 'text-rose-600'}">
+                    ${isMatch ? '✔ ตรงกับสตริง QR ตัวอย่างต้นฉบับ 100% ทุกตัวอักษร (CRC = A9C9)' : '✘ ไม่ตรงกับตัวอย่าง'}
+                </div>
+            `;
+
+            document.getElementById('modal-tag-breakdown').innerHTML = `
+                <div><span class="text-sky-700 font-bold">Tag 00 (Payload Format):</span> 01</div>
+                <div><span class="text-sky-700 font-bold">Tag 01 (Point of Initiation):</span> 11</div>
+                <div><span class="text-sky-700 font-bold">Tag 30.00 (AID):</span> A000000677010112 (Bill Payment)</div>
+                <div><span class="text-sky-700 font-bold">Tag 30.01 (Biller ID):</span> ${billerId}</div>
+                <div><span class="text-sky-700 font-bold">Tag 30.02 (Ref 1 รหัสร้านค้า):</span> ${ref1}</div>
+                <div><span class="text-sky-700 font-bold">Tag 30.03 (Ref 2 รหัสผู้สมัคร):</span> ${item.id}</div>
+                <div><span class="text-sky-700 font-bold">Tag 53 (Currency):</span> 764 (THB)</div>
+                <div><span class="text-sky-700 font-bold">Tag 54 (Amount):</span> ${amount.toFixed(2)}</div>
+                <div><span class="text-sky-700 font-bold">Tag 58 (Country):</span> TH</div>
+                <div><span class="text-sky-700 font-bold">Tag 62 (Terminal Label):</span> 07040000</div>
+                <div><span class="text-sky-700 font-bold">Tag 63 (CRC16):</span> ${currentPayload.slice(-4)}</div>
+            `;
+
+            document.getElementById('verify-modal').classList.remove('hidden');
+        }
+
+        function copyPayloadText() {
+            const textarea = document.getElementById('modal-current-payload');
+            textarea.select();
+            document.execCommand('copy');
+            showToast('คัดลอกรหัส Payload เรียบร้อยแล้ว');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-sky-700' : 'bg-emerald-600');
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text ?? '';
+            return div.innerHTML;
+        }
+
+        // Initialize on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadPersistedSettings();
+            lucide.createIcons();
+            updateMajorFilterDropdown();
+            renderTable();
+            document.fonts.ready.then(() => {
+                renderCurrentPreview();
+            });
+        });
+    </script>
+</body>
+</html>

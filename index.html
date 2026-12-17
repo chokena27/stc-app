@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการการชำระเงินถุงเงิน   วิทยาลัยเทคนิคสุพรรณบุรี</title>
+
+    <!-- Google Fonts: Prompt & Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        heading: ['Prompt', 'sans-serif'],
+                        sans: ['Sarabun', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Base Theme */
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background: radial-gradient(circle at 20% 20%, #0f172a 0%, #090d1a 55%, #05070f 100%);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        h1, h2, h3, h4, .font-heading {
+            font-family: 'Prompt', sans-serif;
+        }
+
+        /* Animated Aurora Glowing Orbs */
+        @keyframes floatOrb1 {
+            0%, 100% { transform: translate(0px, 0px) scale(1); }
+            50% { transform: translate(60px, -40px) scale(1.12); }
+        }
+        @keyframes floatOrb2 {
+            0%, 100% { transform: translate(0px, 0px) scale(1); }
+            50% { transform: translate(-55px, 45px) scale(1.15); }
+        }
+        @keyframes floatOrb3 {
+            0%, 100% { transform: translate(0px, 0px) scale(1); }
+            50% { transform: translate(40px, 35px) scale(1.08); }
+        }
+        .orb-1 { animation: floatOrb1 14s ease-in-out infinite; }
+        .orb-2 { animation: floatOrb2 18s ease-in-out infinite; }
+        .orb-3 { animation: floatOrb3 16s ease-in-out infinite; }
+
+        /* Subtle Grid Background */
+        .bg-grid-pattern {
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+            background-size: 44px 44px;
+            mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+            -webkit-mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+        }
+
+        /* Shimmer Text & Button Effect */
+        @keyframes shimmerText {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .animate-gradient-text {
+            background-size: 220% auto;
+            animation: shimmerText 6s ease infinite;
+        }
+
+        .shimmer-btn {
+            position: relative;
+            overflow: hidden;
+        }
+        .shimmer-btn::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -120%;
+            width: 80%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+            transform: skewX(-22deg);
+            transition: left 0.75s ease;
+        }
+        .shimmer-btn:hover::after {
+            left: 140%;
+        }
+
+        /* Glassmorphism Card with 3D Tilt */
+        .glass-card {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 100%);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+            transition: transform 0.25s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+            transform-style: preserve-3d;
+        }
+        .glass-card-cyan:hover {
+            border-color: rgba(56, 189, 248, 0.55);
+            box-shadow: 0 30px 60px -15px rgba(6, 182, 212, 0.28), inset 0 1px 0 rgba(125, 211, 252, 0.4);
+        }
+        .glass-card-emerald:hover {
+            border-color: rgba(52, 211, 153, 0.55);
+            box-shadow: 0 30px 60px -15px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(110, 231, 183, 0.4);
+        }
+
+        /* Floating Sparkle Particles Canvas */
+        #particles-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Background Layer: Grid + Aurora Orbs -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
+        <div class="absolute inset-0 bg-grid-pattern"></div>
+        <!-- Glowing Orb 1 (Indigo/Blue) -->
+        <div class="orb-1 absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-indigo-600/25 blur-[110px]"></div>
+        <!-- Glowing Orb 2 (Cyan) -->
+        <div class="orb-2 absolute top-1/4 -right-28 w-[460px] h-[460px] rounded-full bg-cyan-500/20 blur-[120px]"></div>
+        <!-- Glowing Orb 3 (Emerald) -->
+        <div class="orb-3 absolute -bottom-28 left-1/3 w-[440px] h-[440px] rounded-full bg-emerald-500/20 blur-[120px]"></div>
+    </div>
+
+    <!-- Animated Sparkle Particles Canvas -->
+    <canvas id="particles-canvas"></canvas>
+
+    <!-- ========================================== -->
+    <!-- TOP BAR WITH SETTINGS GEAR BUTTON          -->
+    <!-- ========================================== -->
+    <header class="relative z-20 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-2 flex items-center justify-between">
+        <!-- Mini Brand Badge -->
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-cyan-500 to-emerald-500 p-[1.5px] shadow-lg shadow-cyan-500/20">
+                <div class="w-full h-full rounded-[10px] bg-slate-950 flex items-center justify-center">
+                    <span class="font-heading font-extrabold text-xs tracking-wider bg-gradient-to-r from-cyan-300 to-emerald-300 bg-clip-text text-transparent">STC</span>
+                </div>
+            </div>
+            <div class="hidden sm:block">
+                <p class="font-heading text-xs font-semibold text-slate-200 tracking-wide">วิทยาลัยเทคนิคสุพรรณบุรี</p>
+                <p class="text-[11px] text-slate-400">Suphanburi Technical College</p>
+            </div>
+        </div>
+
+        <!-- Settings Gear Button -->
+        <button type="button" onclick="openSettingsModal()"
+                class="group flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/5 hover:bg-white/12 border border-white/15 hover:border-cyan-400/40 backdrop-blur-md text-xs font-heading font-medium text-slate-200 transition shadow-lg cursor-pointer"
+                title="ตั้งค่าลิงก์ปลายทางของทั้ง 2 เมนู">
+            <i class="fa-solid fa-gear text-cyan-300 group-hover:rotate-90 transition-transform duration-300"></i>
+            <span class="hidden sm:inline">ตั้งค่าลิงก์</span>
+        </button>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- HERO & MAIN PORTAL CARDS                   -->
+    <!-- ========================================== -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12 max-w-6xl w-full mx-auto">
+
+        <!-- Hero Section -->
+        <div class="text-center max-w-3xl mx-auto mb-10 sm:mb-14 space-y-4">
+            <!-- Year / Round Pill Badge -->
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-cyan-400/30 backdrop-blur-md shadow-[0_0_24px_rgba(34,211,238,0.18)]">
+                <span class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+                </span>
+                <span class="font-heading text-xs sm:text-sm font-medium text-cyan-200 tracking-wide">ปีการศึกษา 2570 • รอบโควตา</span>
+            </div>
+
+            <!-- Main Gradient Headline -->
+            <h1 class="text-3xl sm:text-5xl lg:text-[3.35rem] font-extrabold tracking-tight leading-tight">
+                <span class="bg-gradient-to-r from-white via-cyan-200 to-emerald-300 bg-clip-text text-transparent animate-gradient-text drop-shadow-sm">
+                    ระบบจัดการการชำระเงินถุงเงิน
+                </span>
+            </h1>
+
+            <!-- Subtitle -->
+            <p class="text-sm sm:text-base lg:text-lg text-slate-300/90 max-w-2xl mx-auto leading-relaxed">
+                ศูนย์กลางระบบสร้าง QR Code ชำระเงิน และตรวจสอบยอดเงินโอนเข้าอัตโนมัติสำหรับผู้สมัครรอบโควตา
+                <span class="text-cyan-300 font-medium">วิทยาลัยเทคนิคสุพรรณบุรี</span>
+            </p>
+        </div>
+
+        <!-- 2 Glassmorphism Menu Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 w-full max-w-5xl">
+
+            <!-- CARD 1: QR-CODE Generator (Cyan / Blue Glow) -->
+            <a id="link-card-qr" href="qr_tungngern.html"
+               class="tilt-card glass-card glass-card-cyan rounded-3xl p-7 sm:p-9 flex flex-col justify-between group relative overflow-hidden cursor-pointer">
+                <!-- Inner Glow Spotlight -->
+                <div class="absolute -top-20 -right-20 w-52 h-52 rounded-full bg-cyan-500/20 blur-3xl group-hover:bg-cyan-400/30 transition duration-500 pointer-events-none"></div>
+
+                <div class="relative z-10 space-y-5">
+                    <!-- Top Row: Icon + Pill -->
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-blue-600/25 border border-cyan-400/40 flex items-center justify-center shadow-[0_0_30px_rgba(34,211,238,0.28)] group-hover:scale-110 transition-transform duration-300">
+                            <i class="fa-solid fa-qrcode text-3xl text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"></i>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-[11px] font-heading font-semibold text-cyan-200">
+                            เมนูที่ 1
+                        </span>
+                    </div>
+
+                    <!-- Title & Description -->
+                    <div class="space-y-2.5">
+                        <h2 class="text-xl sm:text-2xl font-bold text-white group-hover:text-cyan-200 transition-colors">
+                            ระบบสร้าง QR-CODE ถุงเงิน
+                        </h2>
+                        <p class="text-sm text-slate-300/90 leading-relaxed">
+                            สร้าง QR Code ชำระเงินถุงเงินจากรายชื่อผู้สมัคร รองรับการกำหนดยอดเงินและดาวน์โหลด/พิมพ์บัตรชำระเงินแบบกลุ่ม
+                        </p>
+                    </div>
+
+                    <!-- Mini Feature Tags -->
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <span class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                            <i class="fa-solid fa-bolt text-cyan-300"></i> สร้างแบบกลุ่ม (Batch)
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                            <i class="fa-solid fa-print text-cyan-300"></i> พิมพ์บัตรชำระเงิน
+                        </span>
+                    </div>
+                </div>
+
+                <!-- CTA Button -->
+                <div class="relative z-10 mt-8 pt-4 border-t border-white/10">
+                    <div class="shimmer-btn w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 group-hover:from-cyan-400 group-hover:to-blue-500 text-white font-heading font-semibold text-sm sm:text-base flex items-center justify-between shadow-lg shadow-cyan-900/40 transition-all">
+                        <span>เข้าสู่ระบบสร้าง QR-CODE</span>
+                        <i class="fa-solid fa-arrow-right group-hover:translate-x-1.5 transition-transform"></i>
+                    </div>
+                </div>
+            </a>
+
+            <!-- CARD 2: Bank Statement Reconciliation (Emerald / Teal Glow) -->
+            <a id="link-card-check" href="check_tungngern.html"
+               class="tilt-card glass-card glass-card-emerald rounded-3xl p-7 sm:p-9 flex flex-col justify-between group relative overflow-hidden cursor-pointer">
+                <!-- Inner Glow Spotlight -->
+                <div class="absolute -top-20 -right-20 w-52 h-52 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/30 transition duration-500 pointer-events-none"></div>
+
+                <div class="relative z-10 space-y-5">
+                    <!-- Top Row: Icon + Pill -->
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400/25 to-teal-600/25 border border-emerald-400/40 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.28)] group-hover:scale-110 transition-transform duration-300">
+                            <i class="fa-solid fa-shield-halved text-3xl text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.65)]"></i>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-heading font-semibold text-emerald-200">
+                            เมนูที่ 2
+                        </span>
+                    </div>
+
+                    <!-- Title & Description -->
+                    <div class="space-y-2.5">
+                        <h2 class="text-xl sm:text-2xl font-bold text-white group-hover:text-emerald-200 transition-colors">
+                            ระบบตรวจสอบยอดถุงเงิน
+                        </h2>
+                        <p class="text-sm text-slate-300/90 leading-relaxed">
+                            นำเข้าไฟล์รายชื่อนักศึกษาและรายงานเดินบัญชี (CSV/Excel) ตรวจสอบยอดโอนไม่ตรง สรุปแยกแผนก/ระดับชั้น และออกใบเสร็จรับเงิน
+                        </p>
+                    </div>
+
+                    <!-- Mini Feature Tags -->
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <span class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                            <i class="fa-solid fa-file-excel text-emerald-300"></i> CSV / Excel
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                            <i class="fa-solid fa-receipt text-emerald-300"></i> ออกใบเสร็จรับเงิน
+                        </span>
+                    </div>
+                </div>
+
+                <!-- CTA Button -->
+                <div class="relative z-10 mt-8 pt-4 border-t border-white/10">
+                    <div class="shimmer-btn w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 group-hover:from-emerald-400 group-hover:to-teal-500 text-slate-950 font-heading font-bold text-sm sm:text-base flex items-center justify-between shadow-lg shadow-emerald-900/40 transition-all">
+                        <span>เข้าสู่ระบบตรวจสอบยอด</span>
+                        <i class="fa-solid fa-arrow-right group-hover:translate-x-1.5 transition-transform"></i>
+                    </div>
+                </div>
+            </a>
+
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- FOOTER                                     -->
+    <!-- ========================================== -->
+    <footer class="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div class="flex items-center gap-2">
+            <span class="font-heading font-semibold text-slate-300">วิทยาลัยเทคนิคสุพรรณบุรี</span>
+            <span class="text-slate-600">•</span>
+            <span>งานการเงินและงานรับสมัครนักศึกษา  </span>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="font-heading font-medium">ระบบพร้อมใช้งาน</span>
+        </div>
+    </footer>
+
+    <!-- ========================================== -->
+    <!-- SETTINGS MODAL (CONFIGURE URLs)            -->
+    <!-- ========================================== -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div class="w-full max-w-lg rounded-3xl bg-slate-900/95 border border-white/15 shadow-2xl overflow-hidden text-slate-100">
+            <!-- Modal Header -->
+            <div class="px-6 py-4 bg-gradient-to-r from-indigo-950 to-slate-900 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center">
+                        <i class="fa-solid fa-link"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-heading font-bold text-base">ตั้งค่าลิงก์ปลายทาง</h3>
+                        <p class="text-[11px] text-slate-400">ปรับ URL ของทั้ง 2 เมนู และบันทึกไว้ในเบราว์เซอร์อัตโนมัติ</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSettingsModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-4 text-xs sm:text-sm">
+                <div>
+                    <label for="input-qr-url" class="block font-heading font-semibold text-cyan-300 mb-1.5">
+                        <i class="fa-solid fa-qrcode mr-1"></i> ลิงก์เมนูที่ 1: ระบบสร้าง QR-CODE ถุงเงิน
+                    </label>
+                    <input id="input-qr-url" type="text" placeholder="เช่น qr_tungngern.html หรือ https://..."
+                           class="w-full rounded-xl bg-slate-950/80 border border-white/15 focus:border-cyan-400 px-3.5 py-2.5 text-slate-100 outline-none focus:ring-2 focus:ring-cyan-500/30 transition">
+                </div>
+
+                <div>
+                    <label for="input-check-url" class="block font-heading font-semibold text-emerald-300 mb-1.5">
+                        <i class="fa-solid fa-shield-halved mr-1"></i> ลิงก์เมนูที่ 2: ระบบตรวจสอบยอดถุงเงิน
+                    </label>
+                    <input id="input-check-url" type="text" placeholder="เช่น check_tungngern.html หรือ https://..."
+                           class="w-full rounded-xl bg-slate-950/80 border border-white/15 focus:border-emerald-400 px-3.5 py-2.5 text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/30 transition">
+                </div>
+
+                <label class="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                    <input id="input-open-new-tab" type="checkbox" class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-cyan-500 focus:ring-cyan-500">
+                    <span class="text-slate-300 text-xs sm:text-sm">เปิดลิงก์ในแท็บใหม่ (Open in New Tab)</span>
+                </label>
+
+                <div id="settings-toast" class="hidden rounded-xl bg-emerald-500/15 border border-emerald-400/30 px-3.5 py-2 text-xs text-emerald-300 font-medium">
+                    <i class="fa-solid fa-circle-check mr-1"></i> บันทึกการตั้งค่าเรียบร้อยแล้ว
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-6 py-4 bg-slate-950/60 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="resetLinksToDefault()" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 text-xs font-heading font-semibold cursor-pointer transition">
+                    รีเซ็ตค่าเริ่มต้น
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 font-heading font-semibold text-xs sm:text-sm cursor-pointer transition">
+                        ยกเลิก
+                    </button>
+                    <button type="button" onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-heading font-bold text-xs sm:text-sm shadow-lg cursor-pointer transition">
+                        บันทึกการตั้งค่า
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT: CONFIG, TILT & PARTICLES       -->
+    <!-- ========================================== -->
+    <script>
+        // Default Link Configuration (แก้ไขตรงนี้ได้โดยตรง)
+        const DEFAULT_PORTAL_CONFIG = {
+            qrUrl: 'qrgen.html',
+            checkUrl: 'checkmoney.html',
+            openInNewTab: false
+        };
+
+        const STORAGE_KEY = 'stc_tungngern_portal_config_v1';
+        let portalConfig = { ...DEFAULT_PORTAL_CONFIG };
+
+        function loadPortalConfig() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    portalConfig = { ...DEFAULT_PORTAL_CONFIG, ...parsed };
+                }
+            } catch (e) {
+                portalConfig = { ...DEFAULT_PORTAL_CONFIG };
+            }
+            applyPortalLinks();
+        }
+
+        function applyPortalLinks() {
+            const qrLink = document.getElementById('link-card-qr');
+            const checkLink = document.getElementById('link-card-check');
+            const target = portalConfig.openInNewTab ? '_blank' : '_self';
+
+            if (qrLink) {
+                qrLink.href = portalConfig.qrUrl || DEFAULT_PORTAL_CONFIG.qrUrl;
+                qrLink.target = target;
+                qrLink.rel = portalConfig.openInNewTab ? 'noopener noreferrer' : '';
+            }
+            if (checkLink) {
+                checkLink.href = portalConfig.checkUrl || DEFAULT_PORTAL_CONFIG.checkUrl;
+                checkLink.target = target;
+                checkLink.rel = portalConfig.openInNewTab ? 'noopener noreferrer' : '';
+            }
+        }
+
+        function openSettingsModal() {
+            document.getElementById('input-qr-url').value = portalConfig.qrUrl;
+            document.getElementById('input-check-url').value = portalConfig.checkUrl;
+            document.getElementById('input-open-new-tab').checked = !!portalConfig.openInNewTab;
+            document.getElementById('settings-toast').classList.add('hidden');
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const qrVal = document.getElementById('input-qr-url').value.trim();
+            const checkVal = document.getElementById('input-check-url').value.trim();
+            const newTab = document.getElementById('input-open-new-tab').checked;
+
+            portalConfig = {
+                qrUrl: qrVal || DEFAULT_PORTAL_CONFIG.qrUrl,
+                checkUrl: checkVal || DEFAULT_PORTAL_CONFIG.checkUrl,
+                openInNewTab: newTab
+            };
+
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(portalConfig));
+            } catch (e) {}
+
+            applyPortalLinks();
+            const toast = document.getElementById('settings-toast');
+            toast.classList.remove('hidden');
+            setTimeout(() => closeSettingsModal(), 850);
+        }
+
+        function resetLinksToDefault() {
+            portalConfig = { ...DEFAULT_PORTAL_CONFIG };
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            document.getElementById('input-qr-url').value = portalConfig.qrUrl;
+            document.getElementById('input-check-url').value = portalConfig.checkUrl;
+            document.getElementById('input-open-new-tab').checked = portalConfig.openInNewTab;
+            applyPortalLinks();
+        }
+
+        // Subtle 3D Tilt Hover Effect for Desktop
+        function initCardTilt() {
+            if (window.matchMedia('(pointer: coarse)').matches) return;
+            document.querySelectorAll('.tilt-card').forEach(card => {
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    const centerX = rect.width / 2;
+                    const centerY = rect.height / 2;
+                    const rotateX = ((y - centerY) / centerY) * -4.5;
+                    const rotateY = ((x - centerX) / centerX) * 4.5;
+                    card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.015)`;
+                });
+                card.addEventListener('mouseleave', () => {
+                    card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)';
+                });
+            });
+        }
+
+        // Animated Sparkle / Floating Particles
+        function initParticles() {
+            const canvas = document.getElementById('particles-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let width = 0, height = 0;
+            const particles = [];
+            const colors = ['rgba(125,211,252,', 'rgba(110,231,183,', 'rgba(199,210,254,', 'rgba(255,255,255,'];
+
+            function resize() {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            const count = Math.min(55, Math.floor((window.innerWidth * window.innerHeight) / 24000));
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: Math.random() * 2.1 + 0.6,
+                    vx: (Math.random() - 0.5) * 0.25,
+                    vy: -Math.random() * 0.35 - 0.08,
+                    alpha: Math.random() * 0.7 + 0.2,
+                    alphaDir: Math.random() > 0.5 ? 0.008 : -0.008,
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                });
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, width, height);
+                for (const p of particles) {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.alpha += p.alphaDir;
+                    if (p.alpha >= 0.85 || p.alpha <= 0.15) p.alphaDir *= -1;
+                    if (p.y < -10) { p.y = height + 10; p.x = Math.random() * width; }
+                    if (p.x < -10) p.x = width + 10;
+                    if (p.x > width + 10) p.x = -10;
+
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `${p.color}${p.alpha.toFixed(2)})`;
+                    ctx.fill();
+                }
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        // Close modal when clicking backdrop
+        document.getElementById('settings-modal')?.addEventListener('click', (e) => {
+            if (e.target.id === 'settings-modal') closeSettingsModal();
+        });
+
+        window.onload = () => {
+            loadPortalConfig();
+            initCardTilt();
+            initParticles();
+        };
+    </script>
+</body>
+</html>

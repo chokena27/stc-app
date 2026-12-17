@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบตรวจสอบยอดโอนเงินเข้าถุงเงิน (รอบโควตา) - วิทยาลัยเทคนิคสุพรรณบุรี</title>
+
+    <!-- Google Fonts: Sarabun & Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- SheetJS (xlsx) & PapaParse -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'sans-serif'],
+                        heading: ['Prompt', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        h1, h2, h3, h4, h5, h6, .font-heading {
+            font-family: 'Prompt', sans-serif;
+        }
+        .dropzone-active {
+            border-color: #4f46e5 !important;
+            background-color: #eef2ff !important;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Print Styles - Properly contained inside <style> in <head> */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-shadow-none {
+                box-shadow: none !important;
+            }
+            .print-break-inside-avoid {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .print-page-break {
+                page-break-before: always;
+                break-before: page;
+            }
+
+            /* Receipt Print Isolation */
+            body.printing-receipts > *:not(#receipt-preview-modal) {
+                display: none !important;
+            }
+            body.printing-receipts #receipt-preview-modal {
+                position: static !important;
+                inset: auto !important;
+                display: block !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            body.printing-receipts #receipt-modal-card {
+                border: none !important;
+                box-shadow: none !important;
+                max-width: none !important;
+                max-height: none !important;
+                border-radius: 0 !important;
+                overflow: visible !important;
+            }
+            body.printing-receipts #receipt-print-area {
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                max-height: none !important;
+            }
+            .receipt-page {
+                page-break-after: always;
+                break-after: page;
+            }
+            .receipt-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+            .receipt-sheet {
+                border: 1.5px solid #0f172a !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            /* Filtered / Department Report Print Isolation */
+            body.printing-report > *:not(#report-preview-modal) {
+                display: none !important;
+            }
+            body.printing-report #report-preview-modal {
+                position: static !important;
+                inset: auto !important;
+                display: block !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            body.printing-report #report-modal-card {
+                border: none !important;
+                box-shadow: none !important;
+                max-width: none !important;
+                max-height: none !important;
+                border-radius: 0 !important;
+                overflow: visible !important;
+            }
+            body.printing-report #report-print-area {
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                max-height: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+
+    <!-- ========================================== -->
+    <!-- HEADER & NAVIGATION                        -->
+    <!-- ========================================== -->
+    <header class="no-print bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <!-- Title -->
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shadow-inner shrink-0">
+                        <i class="fa-solid fa-building-columns text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg lg:text-xl font-bold tracking-tight leading-snug">
+                            ระบบตรวจสอบยอดโอนเงินเข้าถุงเงิน (รอบโควตา)
+                        </h1>
+                        <p class="text-xs text-indigo-200/90 font-medium">วิทยาลัยเทคนิคสุพรรณบุรี • ตรวจสอบยอดชำระ &amp; ออกใบเสร็จรับเงินอัตโนมัติ</p>
+                    </div>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="openFeeConfigModal()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-medium text-xs sm:text-sm border border-white/15 transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-sliders text-amber-300"></i> ตั้งค่ายอดเงิน
+                    </button>
+                    <button type="button" onclick="openReceiptConfigModal()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-medium text-xs sm:text-sm border border-white/15 transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-receipt text-violet-300"></i> ตั้งค่าใบเสร็จ
+                    </button>
+                    <button type="button" onclick="loadDemoData()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-heading font-bold text-xs sm:text-sm shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-flask"></i> โหลดข้อมูลตัวอย่างจำลอง (Demo)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Tab Navigation -->
+            <div class="flex gap-1 border-t border-white/10 pt-2">
+                <button type="button" id="nav-tab-reconcile" onclick="switchMainTab('reconcile')" class="px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm bg-slate-50 text-indigo-900 border-t border-x border-slate-200 flex items-center gap-2 cursor-pointer transition">
+                    <i class="fa-solid fa-scale-balanced text-indigo-600"></i> 1. ตรวจสอบยอดโอน
+                </button>
+                <button type="button" id="nav-tab-registry" onclick="switchMainTab('registry')" class="px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm text-indigo-100 hover:bg-white/10 flex items-center gap-2 cursor-pointer transition">
+                    <i class="fa-solid fa-book-bookmark text-violet-300"></i> 2. ทะเบียนใบเสร็จรับเงิน
+                    <span id="nav-receipt-count" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-500 text-white">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- MAIN CONTENT                               -->
+    <!-- ========================================== -->
+    <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-6">
+
+        <!-- VIEW 1: RECONCILE -->
+        <div id="view-reconcile" class="space-y-6">
+
+            <!-- Step 1: Dual Upload Cards -->
+            <section class="no-print grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                <!-- LEFT CARD: Student Roster -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                    <div class="bg-gradient-to-r from-indigo-50 to-slate-50 border-b border-slate-200 px-5 py-3.5 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-full bg-indigo-600 text-white font-heading font-bold text-xs flex items-center justify-center shrink-0">1</span>
+                            <div>
+                                <h2 class="font-bold text-slate-800 text-sm sm:text-base">ไฟล์รายชื่อนักศึกษาโควตา</h2>
+                                <p class="text-[11px] text-slate-500">รองรับไฟล์ Excel (.xlsx, .xls) หรือ CSV (.csv)</p>
+                            </div>
+                        </div>
+                        <span id="student-file-badge" class="hidden px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">โหลดแล้ว</span>
+                    </div>
+
+                    <div class="p-5 space-y-4 flex-1">
+                        <!-- Dropzone -->
+                        <label id="student-dropzone" for="student-file-input"
+                               ondragover="handleDragOver(event, 'student-dropzone')"
+                               ondragleave="handleDragLeave(event, 'student-dropzone')"
+                               ondrop="handleDrop(event, 'student')"
+                               class="block border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50 hover:bg-indigo-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
+                            <input id="student-file-input" type="file" accept=".xlsx,.xls,.csv" class="sr-only" onclick="this.value=null" onchange="handleStudentFileSelect(this.files[0])">
+                            <div class="pointer-events-none space-y-1.5">
+                                <div class="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
+                                    <i class="fa-solid fa-file-excel text-xl"></i>
+                                </div>
+                                <p id="student-file-name" class="text-sm font-semibold text-slate-700">คลิกเพื่อเลือกไฟล์ หรือ ลากไฟล์มาวางที่นี่</p>
+                                <p class="text-xs text-slate-500">เช่น รายชื่อนักศึกษาโควตา 70.xlsx</p>
+                            </div>
+                        </label>
+
+                        <!-- Controls -->
+                        <div id="student-header-controls" class="hidden bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div id="student-sheet-wrap" class="hidden">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">ชีต (Sheet)</label>
+                                    <select id="student-sheet-select" onchange="onStudentSheetChange()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">แถวหัวตาราง</label>
+                                    <input id="student-header-row" type="number" min="1" value="1" onchange="onHeaderRowChange('student')" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">เริ่มข้อมูลแถวที่</label>
+                                    <input id="student-data-start-row" type="number" min="2" value="2" onchange="extractAndMap('student')" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-500 outline-none">
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" onclick="autoDetectAndApplyHeader('student')" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> ตรวจจับหัวอัตโนมัติ
+                                </button>
+                                <button type="button" onclick="togglePreview('student')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-table"></i> แสดง/ซ่อนตัวอย่างข้อมูลดิบ
+                                </button>
+                            </div>
+                            <div id="student-raw-preview-wrap" class="hidden max-h-40 overflow-auto border border-slate-200 rounded-lg bg-white">
+                                <p class="text-[10px] text-indigo-700 bg-indigo-50 px-2 py-1 border-b border-indigo-100 sticky top-0">คลิกที่แถวใดก็ได้เพื่อตั้งเป็นหัวตาราง</p>
+                                <table id="student-raw-preview-table" class="w-full text-[11px] border-collapse"></table>
+                            </div>
+                        </div>
+
+                        <!-- Column Mapping -->
+                        <div id="student-mapping-wrap" class="hidden space-y-2.5 pt-1">
+                            <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-arrows-left-right text-indigo-600"></i> จับคู่คอลัมน์รายชื่อนักศึกษา</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">รหัสผู้สมัคร *</label>
+                                    <select id="map-student-id" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ชื่อ - นามสกุล *</label>
+                                    <select id="map-student-name" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ระดับชั้น (ปวช./ปวส./ทล.บ.) *</label>
+                                    <select id="map-student-level" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">สาขาวิชา / แผนก *</label>
+                                    <select id="map-student-major" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">เบอร์โทรศัพท์ (ไม่บังคับ)</label>
+                                    <select id="map-student-phone" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT CARD: TungNgern Bank Statement -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                    <div class="bg-gradient-to-r from-emerald-50 to-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-full bg-emerald-600 text-white font-heading font-bold text-xs flex items-center justify-center shrink-0">2</span>
+                            <div>
+                                <h2 class="font-bold text-slate-800 text-sm sm:text-base">ไฟล์รายงานเดินบัญชีถุงเงิน</h2>
+                                <p class="text-[11px] text-slate-500">เลือกประเภทไฟล์ด้านขวา (CSV หรือ Excel)</p>
+                            </div>
+                        </div>
+                        <!-- CSV / Excel Switcher -->
+                        <div class="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 shadow-2xs">
+                            <button type="button" id="btn-bank-csv" onclick="setBankFileType('csv')" class="px-3 py-1 rounded-lg text-xs font-heading font-bold bg-emerald-600 text-white cursor-pointer transition">CSV</button>
+                            <button type="button" id="btn-bank-excel" onclick="setBankFileType('excel')" class="px-3 py-1 rounded-lg text-xs font-heading font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition">Excel</button>
+                        </div>
+                    </div>
+
+                    <div class="p-5 space-y-4 flex-1">
+                        <!-- Encoding option for CSV -->
+                        <div id="bank-csv-encoding-wrap" class="flex items-center justify-between gap-2 bg-emerald-50/60 border border-emerald-100 rounded-xl px-3 py-2 text-xs">
+                            <span class="font-semibold text-emerald-900"><i class="fa-solid fa-language mr-1"></i> รหัสภาษาไฟล์ CSV:</span>
+                            <select id="bank-csv-encoding" onchange="reparseLastBankFile()" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold outline-none">
+                                <option value="auto">Auto (ตรวจจับอัตโนมัติ)</option>
+                                <option value="utf-8">UTF-8</option>
+                                <option value="tis-620">TIS-620 / Windows-874 (ไทย)</option>
+                            </select>
+                        </div>
+
+                        <!-- Dropzone -->
+                        <label id="bank-dropzone" for="bank-file-input"
+                               ondragover="handleDragOver(event, 'bank-dropzone')"
+                               ondragleave="handleDragLeave(event, 'bank-dropzone')"
+                               ondrop="handleDrop(event, 'bank')"
+                               class="block border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50 hover:bg-emerald-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
+                            <input id="bank-file-input" type="file" accept=".csv" class="sr-only" onclick="this.value=null" onchange="handleBankFileSelect(this.files[0])">
+                            <div class="pointer-events-none space-y-1.5">
+                                <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                                    <i id="bank-dropzone-icon" class="fa-solid fa-file-csv text-xl"></i>
+                                </div>
+                                <p id="bank-file-name" class="text-sm font-semibold text-slate-700">คลิกเพื่อเลือกไฟล์ CSV หรือ ลากไฟล์มาวางที่นี่</p>
+                                <p class="text-xs text-slate-500">รองรับไฟล์รายงานยอดโอนจากแอปถุงเงิน / กรุงไทย</p>
+                            </div>
+                        </label>
+
+                        <!-- Controls -->
+                        <div id="bank-header-controls" class="hidden bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div id="bank-sheet-wrap" class="hidden">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">ชีต (Sheet)</label>
+                                    <select id="bank-sheet-select" onchange="onBankSheetChange()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">แถวหัวตาราง</label>
+                                    <input id="bank-header-row" type="number" min="1" value="1" onchange="onHeaderRowChange('bank')" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">เริ่มข้อมูลแถวที่</label>
+                                    <input id="bank-data-start-row" type="number" min="2" value="2" onchange="extractAndMap('bank')" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none">
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" onclick="autoDetectAndApplyHeader('bank')" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> ตรวจจับหัวอัตโนมัติ
+                                </button>
+                                <button type="button" onclick="togglePreview('bank')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-table"></i> แสดง/ซ่อนตัวอย่างข้อมูลดิบ
+                                </button>
+                            </div>
+                            <div id="bank-raw-preview-wrap" class="hidden max-h-40 overflow-auto border border-slate-200 rounded-lg bg-white">
+                                <p class="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 border-b border-emerald-100 sticky top-0">คลิกที่แถวใดก็ได้เพื่อตั้งเป็นหัวตาราง</p>
+                                <table id="bank-raw-preview-table" class="w-full text-[11px] border-collapse"></table>
+                            </div>
+                        </div>
+
+                        <!-- Column Mapping -->
+                        <div id="bank-mapping-wrap" class="hidden space-y-2.5 pt-1">
+                            <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-arrows-left-right text-emerald-600"></i> จับคู่คอลัมน์รายงานเดินบัญชี</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">รหัสอ้างอิง / รหัสผู้สมัคร *</label>
+                                    <select id="map-bank-ref" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">จำนวนเงิน (บาท) *</label>
+                                    <select id="map-bank-amount" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">รหัสธุรกรรม (Txn ID)</label>
+                                    <select id="map-bank-txnid" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">วันที่ / เวลา</label>
+                                    <select id="map-bank-date" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ช่องทางการชำระ (ไม่บังคับ)</label>
+                                    <select id="map-bank-channel" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                                </div>
+                            </div>
+                            <label class="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-1">
+                                <input id="auto-extract-id-check" type="checkbox" checked class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                ดึงตัวเลขรหัสผู้สมัครอัตโนมัติ (กรณีมีข้อความปนในคอลัมน์รหัสอ้างอิง)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Action Bar: Process Button -->
+            <div class="no-print flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button type="button" onclick="processReconciliation()" class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-heading font-bold text-base shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2.5 cursor-pointer">
+                    <i class="fa-solid fa-play"></i> ประมวลผลและตรวจสอบยอดเงิน
+                </button>
+                <button type="button" onclick="openFeeConfigModal()" class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-heading font-semibold text-sm border border-slate-300 shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-coins text-amber-500"></i> ตรวจสอบเกณฑ์ยอดเงิน
+                </button>
+            </div>
+
+            <!-- Empty State (before processing) -->
+            <div id="empty-state" class="no-print bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
+                <div class="w-16 h-16 rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                    <i class="fa-solid fa-chart-pie text-3xl"></i>
+                </div>
+                <h3 class="font-bold text-slate-700 text-lg">ยังไม่มีผลลัพธ์การตรวจสอบ</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto">
+                    อัปโหลดไฟล์รายชื่อนักศึกษาโควตา และไฟล์รายงานเดินบัญชีถุงเงิน จากนั้นกดปุ่ม <strong>"ประมวลผลและตรวจสอบยอดเงิน"</strong> หรือกด <strong>"โหลดข้อมูลตัวอย่างจำลอง (Demo)"</strong> ด้านบน
+                </p>
+            </div>
+
+            <!-- RESULTS DASHBOARD -->
+            <div id="results-dashboard" class="hidden space-y-6">
+
+                <!-- Print Only Title -->
+                <div class="hidden print:block text-center border-b-2 border-slate-900 pb-3 mb-4">
+                    <h2 class="text-xl font-bold">รายงานสรุปการตรวจสอบยอดโอนเงินเข้าถุงเงิน (รอบโควตา)</h2>
+                    <p class="text-sm text-slate-700">วิทยาลัยเทคนิคสุพรรณบุรี</p>
+                </div>
+
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex items-center justify-between print-shadow-none">
+                        <div>
+                            <p class="text-xs font-semibold text-slate-500">ผู้สมัครทั้งหมด</p>
+                            <p id="kpi-total-count" class="text-3xl font-bold font-heading text-slate-900 mt-1">0</p>
+                            <p id="kpi-expected-amt" class="text-xs text-slate-500 mt-1">ต้องชำระรวม 0.00 บาท</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-users text-xl"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-2xs flex items-center justify-between print-shadow-none">
+                        <div>
+                            <p class="text-xs font-semibold text-emerald-700">โอนแล้ว (ยอดตรง)</p>
+                            <p id="kpi-ok-count" class="text-3xl font-bold font-heading text-emerald-600 mt-1">0</p>
+                            <p id="kpi-paid-amt" class="text-xs text-emerald-700 mt-1">รับเงินจริงรวม 0.00 บาท</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-circle-check text-xl"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-2xs flex items-center justify-between print-shadow-none">
+                        <div>
+                            <p class="text-xs font-semibold text-amber-700">ยอดไม่ตรง (ขาด/เกิน)</p>
+                            <p id="kpi-mismatch-count" class="text-3xl font-bold font-heading text-amber-600 mt-1">0</p>
+                            <p id="kpi-mismatch-note" class="text-xs text-amber-700 mt-1">กรุณาตรวจสอบส่วนต่าง</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-triangle-exclamation text-xl"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-rose-200 p-5 shadow-2xs flex items-center justify-between print-shadow-none">
+                        <div>
+                            <p class="text-xs font-semibold text-rose-700">ยังไม่โอนเงิน</p>
+                            <p id="kpi-unpaid-count" class="text-3xl font-bold font-heading text-rose-600 mt-1">0</p>
+                            <p id="kpi-unpaid-amt" class="text-xs text-rose-700 mt-1">ยอดค้าง 0.00 บาท</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-clock text-xl"></i></div>
+                    </div>
+                </div>
+
+                <!-- Summary Tools Toolbar -->
+                <div class="no-print bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 text-sm font-bold text-slate-800">
+                        <i class="fa-solid fa-toolbox text-indigo-600"></i> เครื่องมือส่งออกและพิมพ์รายงาน
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="exportAllExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-file-excel"></i> ส่งออก Excel (รวม 4 ชีต)
+                        </button>
+                        <button type="button" onclick="exportByDepartmentExcel()" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-heading font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-folder-tree"></i> ส่งออก Excel แยกชีตตามแผนก
+                        </button>
+                        <button type="button" onclick="openFilteredReportPreview()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-heading font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-print"></i> พิมพ์เอกสารที่เลือก (A4 / PDF)
+                        </button>
+                        <button type="button" onclick="openFilteredReceiptsPreview()" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-heading font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-receipt"></i> พิมพ์ใบเสร็จทั้งหมด (ที่กรอง)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Tables -->
+                <div class="grid grid-cols-1 gap-6">
+                    <!-- Summary by Level (Full width with Money Totals + Grand Total) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden print-shadow-none print-break-inside-avoid">
+                        <div class="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                                <i class="fa-solid fa-layer-group text-indigo-600"></i>
+                                สรุปแยกตามระดับชั้น (พร้อมยอดเงินรวม)
+                            </h3>
+                            <span class="text-xs text-slate-500">ปวช. / ปวส. / ทล.บ. • แสดงยอดต้องชำระ, ยอดโอนจริง และส่วนต่าง/คงค้าง</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                                        <th class="py-3 px-4">ระดับชั้น</th>
+                                        <th class="py-3 px-2.5 text-center">ทั้งหมด (คน)</th>
+                                        <th class="py-3 px-2.5 text-center text-emerald-700">โอนแล้ว (ตรง)</th>
+                                        <th class="py-3 px-2.5 text-center text-amber-600">ยอดไม่ตรง</th>
+                                        <th class="py-3 px-2.5 text-center text-rose-600">ยังไม่โอน</th>
+                                        <th class="py-3 px-3 text-right text-slate-700">ยอดต้องชำระรวม (บาท)</th>
+                                        <th class="py-3 px-3 text-right text-emerald-700">ยอดโอนจริงรวม (บาท)</th>
+                                        <th class="py-3 px-3 text-right text-rose-700">ส่วนต่าง / คงค้าง (บาท)</th>
+                                        <th class="py-3 px-3 w-36 no-print">ความคืบหน้า</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="summary-level-tbody" class="divide-y divide-slate-100"></tbody>
+                                <tfoot id="summary-level-tfoot" class="bg-indigo-50/80 border-t-2 border-indigo-200 font-bold text-slate-900"></tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Summary by Department / Major -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden print-shadow-none print-break-inside-avoid">
+                        <div class="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex items-center justify-between">
+                            <h3 class="font-bold text-slate-800 text-base flex items-center gap-2"><i class="fa-solid fa-sitemap text-indigo-600"></i> สรุปแยกตามสาขาวิชา / แผนก</h3>
+                            <span id="major-count-badge" class="text-xs font-medium text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">0 สาขา</span>
+                        </div>
+                        <div class="overflow-x-auto max-h-[380px] print:max-h-none">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 z-10">
+                                    <tr>
+                                        <th class="py-2.5 px-3">สาขาวิชา / แผนก</th>
+                                        <th class="py-2.5 px-2 text-center">ระดับชั้น</th>
+                                        <th class="py-2.5 px-2 text-right">ต้องชำระ/คน</th>
+                                        <th class="py-2.5 px-2 text-center">รวม</th>
+                                        <th class="py-2.5 px-2 text-center text-emerald-700">ตรง</th>
+                                        <th class="py-2.5 px-2 text-center text-amber-600">ไม่ตรง</th>
+                                        <th class="py-2.5 px-2 text-center text-rose-600">ค้าง</th>
+                                        <th class="py-2.5 px-3 text-right">ยอดรับจริง</th>
+                                        <th class="py-2.5 px-3 text-center no-print w-64">จัดการรายแผนก</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="summary-major-tbody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Student Table -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden print-shadow-none print-page-break">
+                    <div class="bg-slate-50 border-b border-slate-200 px-6 pt-4">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-3">
+                            <h3 class="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2"><i class="fa-solid fa-list-check text-indigo-600"></i> รายละเอียดรายชื่อนักศึกษาและสถานะการโอนเงิน</h3>
+                            <span id="filtered-count-label" class="text-xs font-medium text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200">แสดง 0 รายการ</span>
+                        </div>
+                        <div class="no-print flex flex-wrap gap-1.5 -mb-px">
+                            <button type="button" data-tab="all" onclick="setActiveTab('all')" class="tab-btn px-3.5 py-2 text-xs font-heading font-bold rounded-t-xl border-t border-x border-slate-200 bg-white text-indigo-700 cursor-pointer">ทั้งหมด (<span id="tab-count-all">0</span>)</button>
+                            <button type="button" data-tab="paid_ok" onclick="setActiveTab('paid_ok')" class="tab-btn px-3.5 py-2 text-xs font-heading font-semibold rounded-t-xl text-slate-600 hover:bg-slate-100 cursor-pointer">โอนแล้ว-ยอดตรง (<span id="tab-count-ok">0</span>)</button>
+                            <button type="button" data-tab="paid_mismatch" onclick="setActiveTab('paid_mismatch')" class="tab-btn px-3.5 py-2 text-xs font-heading font-semibold rounded-t-xl text-slate-600 hover:bg-slate-100 cursor-pointer">ยอดไม่ตรง (<span id="tab-count-mismatch">0</span>)</button>
+                            <button type="button" data-tab="unpaid" onclick="setActiveTab('unpaid')" class="tab-btn px-3.5 py-2 text-xs font-heading font-semibold rounded-t-xl text-slate-600 hover:bg-slate-100 cursor-pointer">ยังไม่โอน (<span id="tab-count-unpaid">0</span>)</button>
+                            <button type="button" data-tab="unmatched" onclick="setActiveTab('unmatched')" class="tab-btn px-3.5 py-2 text-xs font-heading font-semibold rounded-t-xl text-slate-600 hover:bg-slate-100 cursor-pointer">ไม่พบในรายชื่อ (<span id="tab-count-unmatched">0</span>)</button>
+                        </div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="no-print p-4 bg-white border-b border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <div class="md:col-span-2 relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input id="search-input" type="text" oninput="applyFiltersAndRender()" placeholder="ค้นหา รหัสผู้สมัคร / ชื่อ-สกุล / Txn ID / เลขใบเสร็จ..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <select id="filter-level" onchange="onFilterLevelChange()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="ALL">ทุกระดับชั้น</option>
+                        </select>
+                        <select id="filter-major" onchange="applyFiltersAndRender()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="ALL">ทุกสาขาวิชา / แผนก</option>
+                        </select>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                            <thead id="detail-thead" class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700"></thead>
+                            <tbody id="detail-tbody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    <div class="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span id="pagination-info" class="text-slate-600">หน้า 1 / 1</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="changePage(-1)" class="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-semibold cursor-pointer">ก่อนหน้า</button>
+                            <button type="button" onclick="changePage(1)" class="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-semibold cursor-pointer">ถัดไป</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: RECEIPT REGISTRY -->
+        <div id="view-registry" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="bg-gradient-to-r from-violet-900 to-indigo-900 text-white px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-bold flex items-center gap-2"><i class="fa-solid fa-book-bookmark text-violet-300"></i> ทะเบียนใบเสร็จรับเงินที่ออกแล้ว</h2>
+                        <p class="text-xs text-indigo-200">ข้อมูลถูกบันทึกอัตโนมัติในเบราว์เซอร์ (localStorage) สามารถเรียกดูและพิมพ์ซ้ำได้ตลอดเวลา</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="printRegistryFiltered()" class="px-3.5 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-heading font-semibold text-xs flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-print"></i> พิมพ์ใบเสร็จยกแผนก/ที่กรอง</button>
+                        <button type="button" onclick="exportRegistryExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-heading font-bold text-xs flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-file-excel"></i> ส่งออก Excel</button>
+                        <button type="button" onclick="exportRegistryJson()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-semibold text-xs border border-white/20 flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-download"></i> สำรอง JSON</button>
+                        <label class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-semibold text-xs border border-white/20 flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-upload"></i> นำเข้า JSON
+                            <input type="file" accept=".json" class="sr-only" onclick="this.value=null" onchange="importRegistryJson(this.files[0])">
+                        </label>
+                        <button type="button" onclick="toggleRegistryJsonPanel()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-semibold text-xs border border-white/20 cursor-pointer">คัดลอก/วาง JSON</button>
+                        <button type="button" onclick="clearRegistry()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-heading font-semibold text-xs cursor-pointer"><i class="fa-solid fa-trash"></i> ล้างทะเบียน</button>
+                    </div>
+                </div>
+
+                <!-- Copy/Paste JSON Fallback for Registry -->
+                <div id="registry-json-panel" class="hidden p-4 bg-slate-100 border-b border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-700">คัดลอก / วาง JSON ทะเบียนใบเสร็จ (สำรองกรณีเบราว์เซอร์บล็อกดาวน์โหลด)</span>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="copyRegistryJsonText()" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold cursor-pointer">คัดลอก JSON</button>
+                            <button type="button" onclick="applyRegistryJsonText()" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer">นำเข้าจากข้อความ</button>
+                        </div>
+                    </div>
+                    <textarea id="registry-json-textarea" rows="4" class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-mono outline-none"></textarea>
+                </div>
+
+                <!-- Registry Filters -->
+                <div class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <input id="reg-search" type="text" oninput="renderRegistryTable()" placeholder="ค้นหา เลขใบเสร็จ / รหัส / ชื่อ / Txn ID..." class="md:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:ring-2 focus:ring-violet-500">
+                    <select id="reg-filter-level" onchange="renderRegistryTable()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none">
+                        <option value="ALL">ทุกระดับชั้น</option>
+                        <option value="ปวช.">ปวช.</option>
+                        <option value="ปวส.">ปวส.</option>
+                        <option value="ทล.บ.">ทล.บ.</option>
+                    </select>
+                    <select id="reg-filter-major" onchange="renderRegistryTable()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none">
+                        <option value="ALL">ทุกสาขาวิชา / แผนก</option>
+                    </select>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                            <tr>
+                                <th class="py-3 px-3">เลขที่ใบเสร็จ</th>
+                                <th class="py-3 px-3">วันที่ออกใบเสร็จ</th>
+                                <th class="py-3 px-3">รหัสผู้สมัคร</th>
+                                <th class="py-3 px-3">ชื่อ - นามสกุล</th>
+                                <th class="py-3 px-2 text-center">ระดับชั้น</th>
+                                <th class="py-3 px-3">สาขาวิชา</th>
+                                <th class="py-3 px-3 text-right">จำนวนเงิน</th>
+                                <th class="py-3 px-3">รหัสธุรกรรม</th>
+                                <th class="py-3 px-3 text-center">พิมพ์ซ้ำ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="registry-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- MODAL 1: FEE CONFIGURATION                 -->
+    <!-- ========================================== -->
+    <div id="fee-config-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-6">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-900 to-slate-900 text-white px-6 py-4 flex items-center justify-between gap-2">
+                <div>
+                    <h3 class="font-bold text-base sm:text-lg flex items-center gap-2"><i class="fa-solid fa-sliders text-amber-300"></i> ตั้งค่ายอดเงินที่ต้องชำระ</h3>
+                    <p class="text-xs text-indigo-200">ปวช. ยึดยอดเดียวกันทั้งหมด • ปวส. และ ป.ตรี (ทล.บ.) แยกกำหนดตามสาขาวิชาได้</p>
+                </div>
+                <button type="button" onclick="closeFeeConfigModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 overflow-y-auto flex-1 space-y-5">
+                <!-- Default Level Fees -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4">
+                        <label class="block text-xs font-bold text-indigo-900 mb-1">ระดับ ปวช. (ยึดยอดเดียวกันทั้งหมด)</label>
+                        <input id="fee-pvc-input" type="number" min="0" step="1" class="w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-bold text-indigo-900 outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4">
+                        <label class="block text-xs font-bold text-emerald-900 mb-1">ยอดเริ่มต้นระดับ ปวส.</label>
+                        <input id="fee-pvs-default-input" type="number" min="0" step="1" class="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-bold text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div class="bg-violet-50/70 border border-violet-200 rounded-xl p-4">
+                        <label class="block text-xs font-bold text-violet-900 mb-1">ยอดเริ่มต้น ป.ตรี (ทล.บ.)</label>
+                        <input id="fee-btech-default-input" type="number" min="0" step="1" class="w-full rounded-lg border border-violet-300 bg-white px-3 py-2 text-sm font-bold text-violet-900 outline-none focus:ring-2 focus:ring-violet-500">
+                    </div>
+                </div>
+
+                <!-- Per-Major Overrides (PVS & BTech) -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold text-slate-800">กำหนดยอดเฉพาะสาขาวิชา (ปวส. และ ป.ตรี / ทล.บ.)</h4>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="filterFeeModalMajors('ALL')" class="fee-lv-tab px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer" data-lv="ALL">ทั้งหมด</button>
+                            <button type="button" onclick="filterFeeModalMajors('ปวส.')" class="fee-lv-tab px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 cursor-pointer" data-lv="ปวส.">ปวส.</button>
+                            <button type="button" onclick="filterFeeModalMajors('ทล.บ.')" class="fee-lv-tab px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 cursor-pointer" data-lv="ทล.บ.">ป.ตรี (ทล.บ.)</button>
+                        </div>
+                    </div>
+                    <div class="max-h-56 overflow-y-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600">
+                                <tr>
+                                    <th class="py-2 px-3">ระดับชั้น</th>
+                                    <th class="py-2 px-3">สาขาวิชา / แผนก</th>
+                                    <th class="py-2 px-3 text-right w-40">ยอดที่ต้องชำระ (บาท)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fee-majors-tbody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- JSON Export / Import / Copy-Paste Fallback -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-700"><i class="fa-solid fa-floppy-disk text-indigo-600 mr-1"></i> บันทึก / นำเข้าไฟล์ตั้งค่ายอดเงิน (.json)</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="exportFeeConfigJson()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"><i class="fa-solid fa-download mr-1"></i> ส่งออกตั้งค่า (.json)</button>
+                            <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+                                <i class="fa-solid fa-upload mr-1"></i> นำเข้าตั้งค่า (.json)
+                                <input type="file" accept=".json" class="sr-only" onclick="this.value=null" onchange="importFeeConfigJson(this.files[0])">
+                            </label>
+                            <button type="button" onclick="toggleFeeJsonPanel()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">คัดลอก / วาง JSON</button>
+                            <button type="button" onclick="resetFeeConfig()" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer">รีเซ็ตค่าเริ่มต้น</button>
+                        </div>
+                    </div>
+                    <div id="fee-json-panel" class="hidden space-y-2 pt-2 border-t border-slate-200">
+                        <textarea id="fee-json-textarea" rows="4" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-mono outline-none"></textarea>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" onclick="copyFeeJsonText()" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold cursor-pointer">คัดลอก JSON</button>
+                            <button type="button" onclick="applyFeeJsonText()" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer">นำเข้าจากข้อความ</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex justify-end gap-2">
+                <button type="button" onclick="closeFeeConfigModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-heading font-semibold text-sm cursor-pointer">ยกเลิก</button>
+                <button type="button" onclick="saveFeeConfigAndRecalculate()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-heading font-bold text-sm cursor-pointer">บันทึกและคำนวณใหม่</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2: RECEIPT CONFIGURATION             -->
+    <!-- ========================================== -->
+    <div id="receipt-config-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-6">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col">
+            <div class="bg-gradient-to-r from-violet-900 to-indigo-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 class="font-bold text-base sm:text-lg flex items-center gap-2"><i class="fa-solid fa-receipt text-violet-300"></i> ตั้งค่าหัวใบเสร็จรับเงิน</h3>
+                <button type="button" onclick="closeReceiptConfigModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="block font-semibold text-slate-700 mb-1">ชื่อสถานศึกษา</label>
+                    <input id="rc-org-name" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-semibold text-slate-700 mb-1">ที่อยู่สถานศึกษา</label>
+                    <input id="rc-org-addr" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ปีการศึกษา / รอบรับสมัคร</label>
+                    <input id="rc-round" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">รูปแบบการพิมพ์ (Layout)</label>
+                    <select id="rc-layout" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                        <option value="2perA4">2 ใบ / หน้า A4 (ประหยัดกระดาษ)</option>
+                        <option value="originalCopy">1 คน / หน้า A4 (ต้นฉบับ + สำเนา)</option>
+                        <option value="1perA4">1 ใบ / หน้า A4</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">คำนำหน้าเลขใบเสร็จ (Prefix)</label>
+                    <input id="rc-prefix" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">เลขที่เริ่มต้น (รันอัตโนมัติ)</label>
+                    <input id="rc-start-no" type="number" min="1" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ชื่อผู้รับเงิน / เจ้าหน้าที่การเงิน</label>
+                    <input id="rc-receiver" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ตำแหน่งผู้รับเงิน</label>
+                    <input id="rc-position" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+            </div>
+            <div class="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex justify-end gap-2">
+                <button type="button" onclick="closeReceiptConfigModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-heading font-semibold text-sm cursor-pointer">ยกเลิก</button>
+                <button type="button" onclick="saveReceiptConfig()" class="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-heading font-bold text-sm cursor-pointer">บันทึกการตั้งค่า</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 3: RECEIPT PREVIEW & PRINT           -->
+    <!-- ========================================== -->
+    <div id="receipt-preview-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-6">
+        <div id="receipt-modal-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
+            <div class="no-print bg-gradient-to-r from-violet-900 to-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 id="receipt-preview-title" class="font-bold text-base sm:text-lg">ตัวอย่างใบเสร็จรับเงิน (A4 / PDF)</h3>
+                    <p id="receipt-preview-subtitle" class="text-xs text-violet-200">-</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="printIsolatedReceipts()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-heading font-bold text-sm flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-print"></i> พิมพ์ / บันทึก PDF
+                    </button>
+                    <button type="button" onclick="closeReceiptPreviewModal()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-semibold text-sm border border-white/20 cursor-pointer">ปิด</button>
+                </div>
+            </div>
+            <div id="receipt-print-area" class="p-6 overflow-y-auto flex-1 bg-slate-100 space-y-6"></div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 4: REPORT PREVIEW & PRINT (A4 / PDF) -->
+    <!-- ========================================== -->
+    <div id="report-preview-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-6">
+        <div id="report-modal-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
+            <div class="no-print bg-gradient-to-r from-slate-900 to-indigo-950 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 id="report-preview-title" class="font-bold text-base sm:text-lg">ตัวอย่างรายงานสำหรับพิมพ์ (A4 / PDF)</h3>
+                    <p id="report-preview-subtitle" class="text-xs text-indigo-200">-</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="printIsolatedReport()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-heading font-bold text-sm flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-print"></i> พิมพ์ / บันทึก PDF
+                    </button>
+                    <button type="button" onclick="closeReportPreviewModal()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-heading font-semibold text-sm border border-white/20 cursor-pointer">ปิด</button>
+                </div>
+            </div>
+            <div id="report-print-area" class="p-6 sm:p-8 overflow-y-auto flex-1 bg-white text-slate-900"></div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT LOGIC                           -->
+    <!-- ========================================== -->
+    <script>
+        // =========================
+        // GLOBAL STATE
+        // =========================
+        let studentWorkbook = null;
+        let bankWorkbook = null;
+        let lastBankFileObj = null;
+        let selectedBankFileType = 'csv';
+
+        let rawStudentRows = [];
+        let rawBankRows = [];
+        let studentHeaders = [];
+        let bankHeaders = [];
+
+        let reconciledResults = [];
+        let unmatchedBankRows = [];
+        let filteredResults = [];
+        let activeTab = 'all';
+        let currentPage = 1;
+        const rowsPerPage = 50;
+
+        const DEFAULT_FEE_CONFIG = {
+            pvcAmount: 500,
+            pvsDefaultAmount: 1200,
+            btechDefaultAmount: 2200,
+            majorFees: {} // key: `${level}__${major}`
+        };
+
+        const DEFAULT_RECEIPT_CONFIG = {
+            orgName: 'วิทยาลัยเทคนิคสุพรรณบุรี',
+            orgAddr: '131 ถ.มาลัยแมน ต.รั้วใหญ่ อ.เมืองสุพรรณบุรี จ.สุพรรณบุรี 72000',
+            round: 'รอบโควตา ปีการศึกษา 2570',
+            prefix: 'STC70-',
+            startNo: 1,
+            receiver: 'เจ้าหน้าที่งานการเงินและบัญชี',
+            position: 'เจ้าหน้าที่การเงิน',
+            layout: '2perA4'
+        };
+
+        let feeConfig = { ...DEFAULT_FEE_CONFIG, majorFees: {} };
+        let receiptConfig = { ...DEFAULT_RECEIPT_CONFIG };
+        let savedReceiptsMap = {}; // key: studentId -> { receiptNo, issuedAt, student }
+        let feeModalFilterLv = 'ALL';
+
+        // DOM Helpers
+        const getEl = (id) => document.getElementById(id);
+        const getVal = (id, fb = '') => { const el = getEl(id); return el ? el.value : fb; };
+        const setVal = (id, val) => { const el = getEl(id); if (el) el.value = val; };
+        const escapeHtml = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+
+        // =========================
+        // INITIALIZATION
+        // =========================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadLocalStorage();
+            updateNavReceiptCount();
+        });
+
+        function loadLocalStorage() {
+            try {
+                const fc = localStorage.getItem('stc_tungngern_fee_config');
+                if (fc) feeConfig = { ...DEFAULT_FEE_CONFIG, ...JSON.parse(fc), majorFees: JSON.parse(fc).majorFees || {} };
+            } catch (e) {}
+            try {
+                const rc = localStorage.getItem('stc_tungngern_receipt_config');
+                if (rc) receiptConfig = { ...DEFAULT_RECEIPT_CONFIG, ...JSON.parse(rc) };
+            } catch (e) {}
+            try {
+                const sr = localStorage.getItem('stc_tungngern_saved_receipts');
+                if (sr) savedReceiptsMap = JSON.parse(sr) || {};
+            } catch (e) {}
+        }
+
+        function saveFeeConfigLocal() {
+            try { localStorage.setItem('stc_tungngern_fee_config', JSON.stringify(feeConfig)); } catch (e) {}
+        }
+        function saveReceiptConfigLocal() {
+            try { localStorage.setItem('stc_tungngern_receipt_config', JSON.stringify(receiptConfig)); } catch (e) {}
+        }
+        function saveReceiptsMapLocal() {
+            try { localStorage.setItem('stc_tungngern_saved_receipts', JSON.stringify(savedReceiptsMap)); } catch (e) {}
+            updateNavReceiptCount();
+        }
+        function updateNavReceiptCount() {
+            const el = getEl('nav-receipt-count');
+            if (el) el.textContent = Object.keys(savedReceiptsMap).length.toLocaleString();
+        }
+
+        // =========================
+        // NAVIGATION
+        // =========================
+        function switchMainTab(tab) {
+            const isRec = tab === 'reconcile';
+            getEl('view-reconcile')?.classList.toggle('hidden', !isRec);
+            getEl('view-registry')?.classList.toggle('hidden', isRec);
+
+            const bRec = getEl('nav-tab-reconcile');
+            const bReg = getEl('nav-tab-registry');
+            if (isRec) {
+                bRec.className = 'px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm bg-slate-50 text-indigo-900 border-t border-x border-slate-200 flex items-center gap-2 cursor-pointer transition';
+                bReg.className = 'px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm text-indigo-100 hover:bg-white/10 flex items-center gap-2 cursor-pointer transition';
+            } else {
+                bReg.className = 'px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm bg-slate-50 text-violet-900 border-t border-x border-slate-200 flex items-center gap-2 cursor-pointer transition';
+                bRec.className = 'px-4 py-2.5 rounded-t-xl font-heading font-semibold text-sm text-indigo-100 hover:bg-white/10 flex items-center gap-2 cursor-pointer transition';
+                populateRegistryMajorFilter();
+                renderRegistryTable();
+            }
+        }
+
+        // =========================
+        // FILE UPLOAD & PARSING
+        // =========================
+        function setBankFileType(type) {
+            selectedBankFileType = type;
+            const bCsv = getEl('btn-bank-csv');
+            const bXls = getEl('btn-bank-excel');
+            const input = getEl('bank-file-input');
+            const encWrap = getEl('bank-csv-encoding-wrap');
+            const icon = getEl('bank-dropzone-icon');
+            const nameEl = getEl('bank-file-name');
+
+            if (type === 'csv') {
+                bCsv.className = 'px-3 py-1 rounded-lg text-xs font-heading font-bold bg-emerald-600 text-white cursor-pointer transition';
+                bXls.className = 'px-3 py-1 rounded-lg text-xs font-heading font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition';
+                if (input) input.accept = '.csv';
+                encWrap?.classList.remove('hidden');
+                if (icon) icon.className = 'fa-solid fa-file-csv text-xl';
+                if (!lastBankFileObj && nameEl) nameEl.textContent = 'คลิกเพื่อเลือกไฟล์ CSV หรือ ลากไฟล์มาวางที่นี่';
+            } else {
+                bXls.className = 'px-3 py-1 rounded-lg text-xs font-heading font-bold bg-emerald-600 text-white cursor-pointer transition';
+                bCsv.className = 'px-3 py-1 rounded-lg text-xs font-heading font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition';
+                if (input) input.accept = '.xlsx,.xls';
+                encWrap?.classList.add('hidden');
+                if (icon) icon.className = 'fa-solid fa-file-excel text-xl';
+                if (!lastBankFileObj && nameEl) nameEl.textContent = 'คลิกเพื่อเลือกไฟล์ Excel หรือ ลากไฟล์มาวางที่นี่';
+            }
+        }
+
+        function handleDragOver(e, id) {
+            e.preventDefault();
+            getEl(id)?.classList.add('dropzone-active');
+        }
+        function handleDragLeave(e, id) {
+            e.preventDefault();
+            getEl(id)?.classList.remove('dropzone-active');
+        }
+        function handleDrop(e, kind) {
+            e.preventDefault();
+            getEl(kind === 'student' ? 'student-dropzone' : 'bank-dropzone')?.classList.remove('dropzone-active');
+            const file = e.dataTransfer?.files?.[0];
+            if (!file) return;
+            if (kind === 'student') handleStudentFileSelect(file);
+            else handleBankFileSelect(file);
+        }
+
+        function decodeCsvBuffer(buffer, encodingChoice) {
+            if (encodingChoice === 'utf-8') return new TextDecoder('utf-8').decode(buffer);
+            if (encodingChoice === 'tis-620') {
+                try { return new TextDecoder('windows-874').decode(buffer); } catch (e) { return new TextDecoder('utf-8').decode(buffer); }
+            }
+            const utf = new TextDecoder('utf-8').decode(buffer);
+            if (utf.includes('\uFFFD')) {
+                try { return new TextDecoder('windows-874').decode(buffer); } catch (e) {}
+            }
+            return utf;
+        }
+
+        function handleStudentFileSelect(file) {
+            if (!file) return;
+            getEl('student-file-name').textContent = file.name;
+            getEl('student-file-badge')?.classList.remove('hidden');
+
+            const isCsv = file.name.toLowerCase().endsWith('.csv');
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    if (isCsv) {
+                        const text = decodeCsvBuffer(e.target.result, 'auto').replace(/^\uFEFF/, '');
+                        const parsed = Papa.parse(text, { skipEmptyLines: false });
+                        rawStudentRows = parsed.data || [];
+                        getEl('student-sheet-wrap')?.classList.add('hidden');
+                    } else {
+                        studentWorkbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                        const sel = getEl('student-sheet-select');
+                        sel.innerHTML = studentWorkbook.SheetNames.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                        getEl('student-sheet-wrap')?.classList.toggle('hidden', studentWorkbook.SheetNames.length <= 1);
+                        rawStudentRows = XLSX.utils.sheet_to_json(studentWorkbook.Sheets[studentWorkbook.SheetNames[0]], { header: 1, defval: '' });
+                    }
+                    getEl('student-header-controls')?.classList.remove('hidden');
+                    getEl('student-mapping-wrap')?.classList.remove('hidden');
+                    autoDetectAndApplyHeader('student');
+                } catch (err) {
+                    Swal.fire('เกิดข้อผิดพลาดในการอ่านไฟล์', String(err.message || err), 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function onStudentSheetChange() {
+            if (!studentWorkbook) return;
+            const sheetName = getVal('student-sheet-select');
+            if (!sheetName) return;
+            rawStudentRows = XLSX.utils.sheet_to_json(studentWorkbook.Sheets[sheetName], { header: 1, defval: '' });
+            autoDetectAndApplyHeader('student');
+        }
+
+        function handleBankFileSelect(file) {
+            if (!file) return;
+            lastBankFileObj = file;
+            getEl('bank-file-name').textContent = file.name;
+            const ext = file.name.toLowerCase().split('.').pop();
+            if (ext === 'csv' && selectedBankFileType !== 'csv') setBankFileType('csv');
+            if ((ext === 'xlsx' || ext === 'xls') && selectedBankFileType !== 'excel') setBankFileType('excel');
+            reparseLastBankFile();
+        }
+
+        function reparseLastBankFile() {
+            if (!lastBankFileObj) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    if (selectedBankFileType === 'csv') {
+                        const enc = getVal('bank-csv-encoding', 'auto');
+                        const text = decodeCsvBuffer(e.target.result, enc).replace(/^\uFEFF/, '');
+                        const parsed = Papa.parse(text, { skipEmptyLines: false });
+                        rawBankRows = parsed.data || [];
+                        getEl('bank-sheet-wrap')?.classList.add('hidden');
+                    } else {
+                        bankWorkbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                        const sel = getEl('bank-sheet-select');
+                        sel.innerHTML = bankWorkbook.SheetNames.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                        getEl('bank-sheet-wrap')?.classList.toggle('hidden', bankWorkbook.SheetNames.length <= 1);
+                        rawBankRows = XLSX.utils.sheet_to_json(bankWorkbook.Sheets[bankWorkbook.SheetNames[0]], { header: 1, defval: '' });
+                    }
+                    getEl('bank-header-controls')?.classList.remove('hidden');
+                    getEl('bank-mapping-wrap')?.classList.remove('hidden');
+                    autoDetectAndApplyHeader('bank');
+                } catch (err) {
+                    Swal.fire('เกิดข้อผิดพลาดในการอ่านไฟล์เดินบัญชี', String(err.message || err), 'error');
+                }
+            };
+            reader.readAsArrayBuffer(lastBankFileObj);
+        }
+
+        function onBankSheetChange() {
+            if (!bankWorkbook) return;
+            const sheetName = getVal('bank-sheet-select');
+            if (!sheetName) return;
+            rawBankRows = XLSX.utils.sheet_to_json(bankWorkbook.Sheets[sheetName], { header: 1, defval: '' });
+            autoDetectAndApplyHeader('bank');
+        }
+
+        function autoDetectAndApplyHeader(kind) {
+            const rows = kind === 'student' ? rawStudentRows : rawBankRows;
+            if (!rows.length) return;
+            const keywords = kind === 'student'
+                ? ['รหัส', 'ชื่อ', 'สาขา', 'ระดับ', 'แผนก', 'applicant', 'name', 'major']
+                : ['ref', 'อ้างอิง', 'จำนวนเงิน', 'ยอดเงิน', 'amount', 'วันที่', 'txn', 'ธุรกรรม', 'date'];
+
+            let bestIdx = 0;
+            let bestScore = -1;
+            const scanMax = Math.min(rows.length, 20);
+            for (let i = 0; i < scanMax; i++) {
+                const row = rows[i] || [];
+                const txt = row.map(c => String(c || '').toLowerCase()).join(' ');
+                let score = 0;
+                keywords.forEach(k => { if (txt.includes(k)) score += 3; });
+                score += Math.min(row.filter(c => String(c || '').trim() !== '').length, 8) * 0.2;
+                if (score > bestScore) { bestScore = score; bestIdx = i; }
+            }
+            setVal(`${kind}-header-row`, bestIdx + 1);
+            setVal(`${kind}-data-start-row`, bestIdx + 2);
+            extractAndMap(kind);
+            renderRawPreview(kind);
+        }
+
+        function onHeaderRowChange(kind) {
+            const hr = Math.max(1, parseInt(getVal(`${kind}-header-row`, '1'), 10) || 1);
+            setVal(`${kind}-data-start-row`, hr + 1);
+            extractAndMap(kind);
+            renderRawPreview(kind);
+        }
+
+        function togglePreview(kind) {
+            getEl(`${kind}-raw-preview-wrap`)?.classList.toggle('hidden');
+            renderRawPreview(kind);
+        }
+
+        function renderRawPreview(kind) {
+            const rows = kind === 'student' ? rawStudentRows : rawBankRows;
+            const table = getEl(`${kind}-raw-preview-table`);
+            if (!table) return;
+            const hrIdx = (parseInt(getVal(`${kind}-header-row`, '1'), 10) || 1) - 1;
+            const limit = Math.min(rows.length, 15);
+            let html = '';
+            for (let i = 0; i < limit; i++) {
+                const isHeader = i === hrIdx;
+                const row = rows[i] || [];
+                html += `<tr onclick="selectPreviewHeaderRow('${kind}', ${i + 1})" class="cursor-pointer border-b border-slate-100 ${isHeader ? 'bg-indigo-600 text-white font-bold' : 'hover:bg-indigo-50'}">`;
+                html += `<td class="px-2 py-1 text-center border-r border-slate-200 w-9 ${isHeader ? 'bg-indigo-700' : 'bg-slate-50 text-slate-500'}">${i + 1}</td>`;
+                for (let c = 0; c < Math.min(row.length, 8); c++) {
+                    html += `<td class="px-2 py-1 border-r border-slate-200 whitespace-nowrap max-w-[140px] truncate">${escapeHtml(row[c])}</td>`;
+                }
+                html += '</tr>';
+            }
+            table.innerHTML = html;
+        }
+
+        function selectPreviewHeaderRow(kind, rowNum) {
+            setVal(`${kind}-header-row`, rowNum);
+            setVal(`${kind}-data-start-row`, rowNum + 1);
+            extractAndMap(kind);
+            renderRawPreview(kind);
+        }
+
+        function extractAndMap(kind) {
+            const rows = kind === 'student' ? rawStudentRows : rawBankRows;
+            const hrIdx = Math.max(0, (parseInt(getVal(`${kind}-header-row`, '1'), 10) || 1) - 1);
+            const rawHeader = rows[hrIdx] || [];
+            const headers = rawHeader.map((h, i) => String(h || '').trim() || `คอลัมน์ ${i + 1}`);
+            if (kind === 'student') {
+                studentHeaders = headers;
+                fillMappingSelect('map-student-id', headers, ['รหัสผู้สมัคร', 'รหัสประจำตัว', 'applicant', 'id', 'รหัส'], false);
+                fillMappingSelect('map-student-name', headers, ['ชื่อ-สกุล', 'ชื่อ - นามสกุล', 'ชื่อ', 'name'], false);
+                fillMappingSelect('map-student-level', headers, ['ระดับชั้น', 'ระดับ', 'level'], false);
+                fillMappingSelect('map-student-major', headers, ['สาขาวิชา', 'สาขา', 'แผนก', 'major'], false);
+                fillMappingSelect('map-student-phone', headers, ['เบอร์โทร', 'โทร', 'phone', 'tel'], true);
+            } else {
+                bankHeaders = headers;
+                fillMappingSelect('map-bank-ref', headers, ['ref2', 'รหัสผู้สมัคร', 'อ้างอิง 2', 'ref 2', 'ref', 'หมายเหตุ', 'รายละเอียด'], false);
+                fillMappingSelect('map-bank-amount', headers, ['จำนวนเงิน', 'ยอดเงิน', 'amount', 'เงินเข้า', 'ยอดโอน'], false);
+                fillMappingSelect('map-bank-txnid', headers, ['รหัสธุรกรรม', 'เลขที่อ้างอิงรายการ', 'transaction id', 'txn', 'ref no'], true);
+                fillMappingSelect('map-bank-date', headers, ['วันที่', 'date', 'วันเวลา', 'time'], true);
+                fillMappingSelect('map-bank-channel', headers, ['ช่องทาง', 'channel'], true);
+            }
+        }
+
+        function fillMappingSelect(selectId, headers, patterns, allowEmpty) {
+            const sel = getEl(selectId);
+            if (!sel) return;
+            let html = allowEmpty ? '<option value="-1">-- ไม่ใช้ / ไม่มี --</option>' : '';
+            headers.forEach((h, i) => {
+                html += `<option value="${i}">[${i + 1}] ${escapeHtml(h)}</option>`;
+            });
+            sel.innerHTML = html;
+
+            let bestIdx = allowEmpty ? -1 : 0;
+            for (const p of patterns) {
+                const found = headers.findIndex(h => h.toLowerCase().includes(p.toLowerCase()));
+                if (found !== -1) { bestIdx = found; break; }
+            }
+            sel.value = String(bestIdx);
+        }
+
+        // =========================
+        // NORMALIZATION & FEE LOGIC
+        // =========================
+        function normalizeLevel(raw) {
+            const s = String(raw || '').trim().toLowerCase();
+            if (s.includes('ปวช')) return 'ปวช.';
+            if (s.includes('ปวส')) return 'ปวส.';
+            if (s.includes('ทล.') || s.includes('ทลบ') || s.includes('ป.ตรี') || s.includes('ปริญญา')) return 'ทล.บ.';
+            return raw ? String(raw).trim() : 'ไม่ระบุ';
+        }
+
+        function parseAmount(val) {
+            const cleaned = String(val ?? '').replace(/,/g, '').replace(/[^\d.-]/g, '');
+            const num = parseFloat(cleaned);
+            return isNaN(num) ? 0 : num;
+        }
+
+        function getExpectedFee(level, major) {
+            if (level === 'ปวช.') return Number(feeConfig.pvcAmount || 0);
+            const key = `${level}__${major}`;
+            if (feeConfig.majorFees && feeConfig.majorFees[key] !== undefined && feeConfig.majorFees[key] !== '') {
+                return Number(feeConfig.majorFees[key]);
+            }
+            if (level === 'ปวส.') return Number(feeConfig.pvsDefaultAmount || 0);
+            if (level === 'ทล.บ.') return Number(feeConfig.btechDefaultAmount || 0);
+            return Number(feeConfig.pvcAmount || 0);
+        }
+
+        function extractApplicantId(rawRef, autoExtract) {
+            const s = String(rawRef || '').trim();
+            if (!autoExtract) return s.replace(/\s+/g, '');
+            const m = s.match(/\d{7,15}/);
+            return m ? m[0] : s.replace(/\s+/g, '');
+        }
+
+        // =========================
+        // RECONCILIATION ENGINE
+        // =========================
+        function processReconciliation() {
+            if (!rawStudentRows.length) {
+                return Swal.fire('ยังไม่พบรายชื่อนักศึกษา', 'กรุณาอัปโหลดไฟล์รายชื่อนักศึกษาโควตา หรือกด "โหลดข้อมูลตัวอย่างจำลอง (Demo)"', 'warning');
+            }
+            if (!rawBankRows.length) {
+                return Swal.fire('ยังไม่พบรายงานเดินบัญชี', 'กรุณาอัปโหลดไฟล์รายงานเดินบัญชีถุงเงิน (CSV / Excel)', 'warning');
+            }
+
+            const sStart = Math.max(0, (parseInt(getVal('student-data-start-row', '2'), 10) || 2) - 1);
+            const sIdCol = parseInt(getVal('map-student-id', '0'), 10);
+            const sNameCol = parseInt(getVal('map-student-name', '1'), 10);
+            const sLvCol = parseInt(getVal('map-student-level', '2'), 10);
+            const sMjCol = parseInt(getVal('map-student-major', '3'), 10);
+            const sPhCol = parseInt(getVal('map-student-phone', '-1'), 10);
+
+            const bStart = Math.max(0, (parseInt(getVal('bank-data-start-row', '2'), 10) || 2) - 1);
+            const bRefCol = parseInt(getVal('map-bank-ref', '0'), 10);
+            const bAmtCol = parseInt(getVal('map-bank-amount', '1'), 10);
+            const bTxnCol = parseInt(getVal('map-bank-txnid', '-1'), 10);
+            const bDateCol = parseInt(getVal('map-bank-date', '-1'), 10);
+            const bChanCol = parseInt(getVal('map-bank-channel', '-1'), 10);
+            const autoExtract = !!getEl('auto-extract-id-check')?.checked;
+
+            // Parse Students
+            const studentMap = new Map();
+            const students = [];
+            for (let i = sStart; i < rawStudentRows.length; i++) {
+                const row = rawStudentRows[i] || [];
+                const id = String(row[sIdCol] ?? '').trim();
+                const name = String(row[sNameCol] ?? '').trim();
+                if (!id || !name) continue;
+                const level = normalizeLevel(row[sLvCol]);
+                const major = String(row[sMjCol] ?? '').trim() || 'ไม่ระบุสาขา';
+                const phone = sPhCol >= 0 ? String(row[sPhCol] ?? '').trim() : '';
+                const obj = { id, name, level, major, phone, expectedFee: getExpectedFee(level, major) };
+                students.push(obj);
+                studentMap.set(id, obj);
+            }
+
+            // Parse Bank Statement
+            const paidById = new Map();
+            unmatchedBankRows = [];
+            for (let i = bStart; i < rawBankRows.length; i++) {
+                const row = rawBankRows[i] || [];
+                const rawRef = String(row[bRefCol] ?? '').trim();
+                const amt = parseAmount(row[bAmtCol]);
+                if (!rawRef && amt === 0) continue;
+                const extractedId = extractApplicantId(rawRef, autoExtract);
+                const txnid = bTxnCol >= 0 ? String(row[bTxnCol] ?? '').trim() : '';
+                const date = bDateCol >= 0 ? String(row[bDateCol] ?? '').trim() : '';
+                const channel = bChanCol >= 0 ? String(row[bChanCol] ?? '').trim() : '';
+
+                if (studentMap.has(extractedId)) {
+                    const prev = paidById.get(extractedId) || { amount: 0, txns: [], dates: [], channels: [] };
+                    prev.amount += amt;
+                    if (txnid) prev.txns.push(txnid);
+                    if (date) prev.dates.push(date);
+                    if (channel) prev.channels.push(channel);
+                    paidById.set(extractedId, prev);
+                } else {
+                    unmatchedBankRows.push({ extractedId, rawRef, amount: amt, txnid, date, channel });
+                }
+            }
+
+            // Reconcile
+            reconciledResults = students.map(s => {
+                const p = paidById.get(s.id);
+                const expectedFee = getExpectedFee(s.level, s.major);
+                const paidAmount = p ? p.amount : 0;
+                const diffAmount = paidAmount - expectedFee;
+                let paymentStatus = 'unpaid';
+                let statusNote = 'ยังไม่โอนเงิน';
+
+                if (p) {
+                    if (Math.abs(diffAmount) < 0.01) {
+                        paymentStatus = 'paid_ok';
+                        statusNote = 'โอนแล้ว (ยอดตรง)';
+                    } else if (diffAmount < 0) {
+                        paymentStatus = 'paid_mismatch';
+                        statusNote = `ยอดไม่ตรง (ขาด ${Math.abs(diffAmount).toLocaleString('th-TH', { minimumFractionDigits: 2 })})`;
+                    } else {
+                        paymentStatus = 'paid_mismatch';
+                        statusNote = `ยอดไม่ตรง (เกิน ${diffAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })})`;
+                    }
+                }
+
+                return {
+                    ...s,
+                    expectedFee,
+                    paidAmount,
+                    diffAmount,
+                    paymentStatus,
+                    statusNote,
+                    txRef: p ? p.txns.join(', ') : '',
+                    payDate: p ? p.dates.join(', ') : '',
+                    channel: p ? p.channels.join(', ') : ''
+                };
+            });
+
+            getEl('empty-state')?.classList.add('hidden');
+            getEl('results-dashboard')?.classList.remove('hidden');
+
+            populateFilterDropdowns();
+            renderKPIs();
+            renderLevelSummary();
+            renderMajorSummary();
+            setActiveTab('all');
+        }
+
+        function renderKPIs() {
+            const total = reconciledResults.length;
+            const ok = reconciledResults.filter(r => r.paymentStatus === 'paid_ok').length;
+            const mm = reconciledResults.filter(r => r.paymentStatus === 'paid_mismatch').length;
+            const un = reconciledResults.filter(r => r.paymentStatus === 'unpaid').length;
+            const sumExp = reconciledResults.reduce((s, r) => s + r.expectedFee, 0);
+            const sumPaid = reconciledResults.reduce((s, r) => s + r.paidAmount, 0);
+            const sumUnpaid = reconciledResults.filter(r => r.paymentStatus === 'unpaid').reduce((s, r) => s + r.expectedFee, 0);
+
+            getEl('kpi-total-count').textContent = total.toLocaleString();
+            getEl('kpi-expected-amt').textContent = `ต้องชำระรวม ${sumExp.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
+            getEl('kpi-ok-count').textContent = ok.toLocaleString();
+            getEl('kpi-paid-amt').textContent = `รับเงินจริงรวม ${sumPaid.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
+            getEl('kpi-mismatch-count').textContent = mm.toLocaleString();
+            getEl('kpi-unpaid-count').textContent = un.toLocaleString();
+            getEl('kpi-unpaid-amt').textContent = `ยอดค้าง ${sumUnpaid.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
+
+            getEl('tab-count-all').textContent = total.toLocaleString();
+            getEl('tab-count-ok').textContent = ok.toLocaleString();
+            getEl('tab-count-mismatch').textContent = mm.toLocaleString();
+            getEl('tab-count-unpaid').textContent = un.toLocaleString();
+            getEl('tab-count-unmatched').textContent = unmatchedBankRows.length.toLocaleString();
+        }
+
+        function renderLevelSummary() {
+            const order = ['ปวช.', 'ปวส.', 'ทล.บ.'];
+            const grp = {};
+            let grandTotal = 0, grandOk = 0, grandMm = 0, grandUn = 0;
+            let grandExpected = 0, grandPaid = 0, grandDiff = 0;
+
+            reconciledResults.forEach(r => {
+                if (!grp[r.level]) {
+                    grp[r.level] = { lv: r.level, total: 0, ok: 0, mm: 0, un: 0, expected: 0, amt: 0, diff: 0 };
+                }
+                const g = grp[r.level];
+                g.total++;
+                g.expected += Number(r.expectedFee || 0);
+                g.amt += Number(r.paidAmount || 0);
+                g.diff += Number(r.diffAmount || 0);
+                if (r.paymentStatus === 'paid_ok') g.ok++;
+                else if (r.paymentStatus === 'paid_mismatch') g.mm++;
+                else g.un++;
+
+                grandTotal++;
+                grandExpected += Number(r.expectedFee || 0);
+                grandPaid += Number(r.paidAmount || 0);
+                grandDiff += Number(r.diffAmount || 0);
+                if (r.paymentStatus === 'paid_ok') grandOk++;
+                else if (r.paymentStatus === 'paid_mismatch') grandMm++;
+                else grandUn++;
+            });
+
+            const tbody = getEl('summary-level-tbody');
+            const tfoot = getEl('summary-level-tfoot');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            Object.values(grp)
+                .sort((a, b) => (order.indexOf(a.lv) === -1 ? 99 : order.indexOf(a.lv)) - (order.indexOf(b.lv) === -1 ? 99 : order.indexOf(b.lv)))
+                .forEach(g => {
+                    const pct = g.total ? Math.round(((g.ok + g.mm) / g.total) * 100) : 0;
+                    const diffClass = Math.abs(g.diff) < 0.01 ? 'text-emerald-700' : (g.diff > 0 ? 'text-sky-700' : 'text-rose-600');
+                    const diffPrefix = g.diff > 0.009 ? '+' : '';
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50';
+                    tr.innerHTML = `
+                        <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(g.lv)}</td>
+                        <td class="py-3 px-2.5 text-center font-semibold">${g.total.toLocaleString()}</td>
+                        <td class="py-3 px-2.5 text-center text-emerald-600 font-semibold">${g.ok.toLocaleString()}</td>
+                        <td class="py-3 px-2.5 text-center text-amber-600 font-semibold">${g.mm.toLocaleString()}</td>
+                        <td class="py-3 px-2.5 text-center text-rose-600 font-semibold">${g.un.toLocaleString()}</td>
+                        <td class="py-3 px-3 text-right font-medium text-slate-700">${g.expected.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3 px-3 text-right font-bold text-emerald-700">${g.amt.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3 px-3 text-right font-bold ${diffClass}">${diffPrefix}${g.diff.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3 px-3 no-print"><div class="flex items-center gap-1.5"><div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden"><div class="bg-emerald-500 h-2" style="width:${pct}%"></div></div><span class="text-[11px] font-bold w-9 text-right">${pct}%</span></div></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+            if (tfoot) {
+                const grandPct = grandTotal ? Math.round(((grandOk + grandMm) / grandTotal) * 100) : 0;
+                const grandDiffClass = Math.abs(grandDiff) < 0.01 ? 'text-emerald-700' : (grandDiff > 0 ? 'text-sky-700' : 'text-rose-700');
+                const grandDiffPrefix = grandDiff > 0.009 ? '+' : '';
+                tfoot.innerHTML = `
+                    <tr>
+                        <td class="py-3.5 px-4 font-bold text-indigo-950">รวมทั้งหมด (Grand Total)</td>
+                        <td class="py-3.5 px-2.5 text-center">${grandTotal.toLocaleString()}</td>
+                        <td class="py-3.5 px-2.5 text-center text-emerald-700">${grandOk.toLocaleString()}</td>
+                        <td class="py-3.5 px-2.5 text-center text-amber-700">${grandMm.toLocaleString()}</td>
+                        <td class="py-3.5 px-2.5 text-center text-rose-700">${grandUn.toLocaleString()}</td>
+                        <td class="py-3.5 px-3 text-right">${grandExpected.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3.5 px-3 text-right text-emerald-700">${grandPaid.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3.5 px-3 text-right ${grandDiffClass}">${grandDiffPrefix}${grandDiff.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-3.5 px-3 no-print"><div class="flex items-center gap-1.5"><div class="w-full bg-indigo-200 h-2.5 rounded-full overflow-hidden"><div class="bg-indigo-600 h-2.5" style="width:${grandPct}%"></div></div><span class="text-[11px] font-bold w-9 text-right text-indigo-900">${grandPct}%</span></div></td>
+                    </tr>
+                `;
+            }
+        }
+
+        function renderMajorSummary() {
+            const grp = {};
+            reconciledResults.forEach(r => {
+                const k = `${r.level}__${r.major}`;
+                if (!grp[k]) grp[k] = { major: r.major, level: r.level, fee: r.expectedFee, total: 0, ok: 0, mm: 0, un: 0, amt: 0 };
+                grp[k].total++;
+                grp[k].amt += r.paidAmount;
+                if (r.paymentStatus === 'paid_ok') grp[k].ok++;
+                else if (r.paymentStatus === 'paid_mismatch') grp[k].mm++;
+                else grp[k].un++;
+            });
+
+            const list = Object.values(grp).sort((a, b) => a.level.localeCompare(b.level) || a.major.localeCompare(b.major));
+            getEl('major-count-badge').textContent = `${list.length} สาขา`;
+            const tbody = getEl('summary-major-tbody');
+            tbody.innerHTML = list.map(g => {
+                const sm = escapeHtml(g.major).replace(/'/g, "\\'");
+                const sl = escapeHtml(g.level).replace(/'/g, "\\'");
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(g.major)}</td>
+                        <td class="py-2.5 px-2 text-center"><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">${escapeHtml(g.level)}</span></td>
+                        <td class="py-2.5 px-2 text-right font-medium">${g.fee.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-2 text-center font-semibold">${g.total}</td>
+                        <td class="py-2.5 px-2 text-center text-emerald-600 font-semibold">${g.ok}</td>
+                        <td class="py-2.5 px-2 text-center text-amber-600 font-semibold">${g.mm}</td>
+                        <td class="py-2.5 px-2 text-center text-rose-600 font-semibold">${g.un}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-emerald-700">${g.amt.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2 px-2 text-center no-print">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="openDepartmentReceiptPreview('${sm}','${sl}')" class="px-2 h-7 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 text-[11px] font-semibold cursor-pointer whitespace-nowrap">ใบเสร็จยกแผนก</button>
+                                <button type="button" onclick="exportSingleDepartment('${sm}','${sl}')" title="Export Excel" class="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 cursor-pointer"><i class="fa-solid fa-file-excel text-xs"></i></button>
+                                <button type="button" onclick="openDepartmentReportPreview('${sm}','${sl}')" title="พิมพ์ A4 เฉพาะแผนกนี้" class="px-2 h-7 rounded-lg bg-slate-100 hover:bg-slate-800 text-slate-800 hover:text-white border border-slate-300 text-[11px] font-semibold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"><i class="fa-solid fa-print text-[10px]"></i> พิมพ์ A4</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function populateFilterDropdowns() {
+            const levels = [...new Set(reconciledResults.map(r => r.level))].sort();
+            const lvSel = getEl('filter-level');
+            lvSel.innerHTML = '<option value="ALL">ทุกระดับชั้น</option>' + levels.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+            onFilterLevelChange();
+        }
+
+        function onFilterLevelChange() {
+            const lv = getVal('filter-level', 'ALL');
+            const majors = [...new Set(reconciledResults.filter(r => lv === 'ALL' || r.level === lv).map(r => r.major))].sort();
+            const mjSel = getEl('filter-major');
+            mjSel.innerHTML = '<option value="ALL">ทุกสาขาวิชา / แผนก</option>' + majors.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+            applyFiltersAndRender();
+        }
+
+        function setActiveTab(tab) {
+            activeTab = tab;
+            currentPage = 1;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.className = 'tab-btn px-3.5 py-2 text-xs font-heading font-bold rounded-t-xl border-t border-x border-slate-200 bg-white text-indigo-700 cursor-pointer';
+                } else {
+                    btn.className = 'tab-btn px-3.5 py-2 text-xs font-heading font-semibold rounded-t-xl text-slate-600 hover:bg-slate-100 cursor-pointer';
+                }
+            });
+            applyFiltersAndRender();
+        }
+
+        function applyFiltersAndRender() {
+            const q = getVal('search-input', '').trim().toLowerCase();
+            const lv = getVal('filter-level', 'ALL');
+            const mj = getVal('filter-major', 'ALL');
+
+            if (activeTab === 'unmatched') {
+                filteredResults = unmatchedBankRows.filter(u =>
+                    !q || `${u.extractedId} ${u.rawRef} ${u.txnid}`.toLowerCase().includes(q)
+                );
+            } else {
+                filteredResults = reconciledResults.filter(r => {
+                    if (activeTab !== 'all' && r.paymentStatus !== activeTab) return false;
+                    if (lv !== 'ALL' && r.level !== lv) return false;
+                    if (mj !== 'ALL' && r.major !== mj) return false;
+                    if (q) {
+                        const rcNo = savedReceiptsMap[r.id]?.receiptNo || '';
+                        if (!`${r.id} ${r.name} ${r.major} ${r.txRef} ${rcNo}`.toLowerCase().includes(q)) return false;
+                    }
+                    return true;
+                });
+            }
+
+            currentPage = 1;
+            renderDetailTable();
+        }
+
+        function changePage(delta) {
+            const maxPage = Math.max(1, Math.ceil(filteredResults.length / rowsPerPage));
+            currentPage = Math.min(maxPage, Math.max(1, currentPage + delta));
+            renderDetailTable();
+        }
+
+        function renderDetailTable() {
+            getEl('filtered-count-label').textContent = `แสดง ${filteredResults.length.toLocaleString()} รายการ`;
+            const thead = getEl('detail-thead');
+            const tbody = getEl('detail-tbody');
+
+            const start = (currentPage - 1) * rowsPerPage;
+            const pageRows = filteredResults.slice(start, start + rowsPerPage);
+            const maxPage = Math.max(1, Math.ceil(filteredResults.length / rowsPerPage));
+            getEl('pagination-info').textContent = `หน้า ${currentPage} / ${maxPage} (ทั้งหมด ${filteredResults.length.toLocaleString()} รายการ)`;
+
+            if (activeTab === 'unmatched') {
+                thead.innerHTML = `<tr><th class="py-3 px-3">#</th><th class="py-3 px-3">รหัสที่ดึงได้</th><th class="py-3 px-3">ข้อความอ้างอิงเดิม</th><th class="py-3 px-3">รหัสธุรกรรม (Txn ID)</th><th class="py-3 px-3 text-right">จำนวนเงิน</th><th class="py-3 px-3">วันที่/เวลา</th></tr>`;
+                tbody.innerHTML = pageRows.length ? pageRows.map((u, i) => `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 text-slate-500">${start + i + 1}</td>
+                        <td class="py-2.5 px-3 font-mono font-bold text-slate-800">${escapeHtml(u.extractedId)}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(u.rawRef)}</td>
+                        <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(u.txnid || '-')}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-emerald-700">${Number(u.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(u.date || '-')}</td>
+                    </tr>
+                `).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">ไม่มีรายการข้อมูล</td></tr>`;
+                return;
+            }
+
+            thead.innerHTML = `
+                <tr>
+                    <th class="py-3 px-3">#</th>
+                    <th class="py-3 px-3">รหัสผู้สมัคร</th>
+                    <th class="py-3 px-3">ชื่อ - นามสกุล</th>
+                    <th class="py-3 px-2 text-center">ระดับชั้น</th>
+                    <th class="py-3 px-3">สาขาวิชา</th>
+                    <th class="py-3 px-2 text-right">ต้องชำระ</th>
+                    <th class="py-3 px-2 text-right">โอนจริง</th>
+                    <th class="py-3 px-2 text-right">ส่วนต่าง</th>
+                    <th class="py-3 px-3">รหัสธุรกรรม (Txn ID)</th>
+                    <th class="py-3 px-2 text-center">สถานะ</th>
+                    <th class="py-3 px-2 text-center no-print">ใบเสร็จ</th>
+                </tr>`;
+
+            tbody.innerHTML = pageRows.length ? pageRows.map((r, i) => {
+                const badge = r.paymentStatus === 'paid_ok'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : (r.paymentStatus === 'paid_mismatch' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
+                const rcNo = savedReceiptsMap[r.id]?.receiptNo;
+                const dPref = r.diffAmount > 0.009 ? '+' : '';
+                const receiptBtn = r.paymentStatus === 'unpaid'
+                    ? `<span class="text-[11px] text-slate-400">ยังไม่โอน</span>`
+                    : `<button type="button" onclick="openSingleReceiptPreview('${escapeHtml(r.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 text-[11px] font-semibold cursor-pointer whitespace-nowrap">${rcNo ? escapeHtml(rcNo) : 'ใบเสร็จ'}</button>`;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 text-slate-500">${start + i + 1}</td>
+                        <td class="py-2.5 px-3 font-mono font-semibold text-slate-900">${escapeHtml(r.id)}</td>
+                        <td class="py-2.5 px-3 font-medium text-slate-800">${escapeHtml(r.name)}</td>
+                        <td class="py-2.5 px-2 text-center"><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${escapeHtml(r.level)}</span></td>
+                        <td class="py-2.5 px-3 text-slate-700">${escapeHtml(r.major)}</td>
+                        <td class="py-2.5 px-2 text-right">${r.expectedFee.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-2 text-right font-bold text-emerald-700">${r.paidAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-2 text-right font-semibold ${Math.abs(r.diffAmount) < 0.01 ? 'text-emerald-600' : 'text-rose-600'}">${dPref}${r.diffAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">${escapeHtml(r.txRef || '-')}</td>
+                        <td class="py-2.5 px-2 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${badge}">${escapeHtml(r.statusNote)}</span></td>
+                        <td class="py-2.5 px-2 text-center no-print">${receiptBtn}</td>
+                    </tr>`;
+            }).join('') : `<tr><td colspan="11" class="py-8 text-center text-slate-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>`;
+        }
+
+        // =========================
+        // FEE CONFIG MODAL
+        // =========================
+        function openFeeConfigModal() {
+            setVal('fee-pvc-input', feeConfig.pvcAmount);
+            setVal('fee-pvs-default-input', feeConfig.pvsDefaultAmount);
+            setVal('fee-btech-default-input', feeConfig.btechDefaultAmount);
+            renderFeeModalMajors();
+            getEl('fee-config-modal')?.classList.remove('hidden');
+        }
+        function closeFeeConfigModal() {
+            getEl('fee-config-modal')?.classList.add('hidden');
+        }
+        function filterFeeModalMajors(lv) {
+            feeModalFilterLv = lv;
+            document.querySelectorAll('.fee-lv-tab').forEach(b => {
+                if (b.dataset.lv === lv) b.className = 'fee-lv-tab px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer';
+                else b.className = 'fee-lv-tab px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 cursor-pointer';
+            });
+            renderFeeModalMajors();
+        }
+        function renderFeeModalMajors() {
+            const majorsSet = new Set();
+            reconciledResults.forEach(r => { if (r.level === 'ปวส.' || r.level === 'ทล.บ.') majorsSet.add(`${r.level}__${r.major}`); });
+            Object.keys(feeConfig.majorFees || {}).forEach(k => majorsSet.add(k));
+            const list = [...majorsSet].map(k => {
+                const [lv, mj] = k.split('__');
+                return { key: k, lv, mj };
+            }).filter(x => feeModalFilterLv === 'ALL' || x.lv === feeModalFilterLv).sort((a, b) => a.lv.localeCompare(b.lv) || a.mj.localeCompare(b.mj));
+
+            const tbody = getEl('fee-majors-tbody');
+            tbody.innerHTML = list.length ? list.map(item => {
+                const val = feeConfig.majorFees[item.key] ?? '';
+                const ph = item.lv === 'ปวส.' ? feeConfig.pvsDefaultAmount : feeConfig.btechDefaultAmount;
+                return `
+                    <tr>
+                        <td class="py-2 px-3 font-bold text-slate-700">${escapeHtml(item.lv)}</td>
+                        <td class="py-2 px-3 text-slate-800">${escapeHtml(item.mj)}</td>
+                        <td class="py-2 px-3 text-right"><input type="number" min="0" data-fee-key="${escapeHtml(item.key)}" value="${escapeHtml(val)}" placeholder="เริ่มต้น ${ph}" class="fee-major-input w-28 text-right rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:ring-2 focus:ring-indigo-500"></td>
+                    </tr>`;
+            }).join('') : `<tr><td colspan="3" class="py-4 text-center text-slate-400">โหลดรายชื่อนักศึกษาเพื่อแสดงรายการสาขาวิชา ปวส. / ทล.บ.</td></tr>`;
+        }
+        function syncFeeConfigFromModal() {
+            feeConfig.pvcAmount = parseFloat(getVal('fee-pvc-input', '500')) || 0;
+            feeConfig.pvsDefaultAmount = parseFloat(getVal('fee-pvs-default-input', '1200')) || 0;
+            feeConfig.btechDefaultAmount = parseFloat(getVal('fee-btech-default-input', '2200')) || 0;
+            document.querySelectorAll('.fee-major-input').forEach(inp => {
+                const k = inp.dataset.feeKey;
+                const v = inp.value.trim();
+                if (v === '') delete feeConfig.majorFees[k];
+                else feeConfig.majorFees[k] = parseFloat(v) || 0;
+            });
+        }
+        function saveFeeConfigAndRecalculate() {
+            syncFeeConfigFromModal();
+            saveFeeConfigLocal();
+            closeFeeConfigModal();
+            if (reconciledResults.length) processReconciliation();
+            Swal.fire({ icon: 'success', title: 'บันทึกการตั้งค่ายอดเงินเรียบร้อย', timer: 1400, showConfirmButton: false });
+        }
+        function resetFeeConfig() {
+            feeConfig = { ...DEFAULT_FEE_CONFIG, majorFees: {} };
+            saveFeeConfigLocal();
+            openFeeConfigModal();
+        }
+        function exportFeeConfigJson() {
+            syncFeeConfigFromModal();
+            const blob = new Blob([JSON.stringify(feeConfig, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tungngern-fee-config-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
+        }
+        function importFeeConfigJson(file) {
+            if (!file) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                try {
+                    const obj = JSON.parse(e.target.result);
+                    feeConfig = { ...DEFAULT_FEE_CONFIG, ...obj, majorFees: obj.majorFees || {} };
+                    saveFeeConfigLocal();
+                    openFeeConfigModal();
+                    Swal.fire('นำเข้าสำเร็จ', 'โหลดค่ายอดเงินจากไฟล์ JSON เรียบร้อยแล้ว', 'success');
+                } catch (err) {
+                    Swal.fire('ไฟล์ไม่ถูกต้อง', 'ไม่สามารถอ่านไฟล์ JSON ได้', 'error');
+                }
+            };
+            r.readAsText(file);
+        }
+        function toggleFeeJsonPanel() {
+            syncFeeConfigFromModal();
+            const p = getEl('fee-json-panel');
+            p.classList.toggle('hidden');
+            if (!p.classList.contains('hidden')) setVal('fee-json-textarea', JSON.stringify(feeConfig, null, 2));
+        }
+        function copyFeeJsonText() {
+            const ta = getEl('fee-json-textarea');
+            ta.select();
+            document.execCommand('copy');
+            Swal.fire({ icon: 'success', title: 'คัดลอก JSON แล้ว', timer: 1200, showConfirmButton: false });
+        }
+        function applyFeeJsonText() {
+            try {
+                const obj = JSON.parse(getVal('fee-json-textarea', '{}'));
+                feeConfig = { ...DEFAULT_FEE_CONFIG, ...obj, majorFees: obj.majorFees || {} };
+                saveFeeConfigLocal();
+                openFeeConfigModal();
+                Swal.fire('นำเข้าสำเร็จ', 'อัปเดตค่ายอดเงินเรียบร้อยแล้ว', 'success');
+            } catch (e) {
+                Swal.fire('JSON ไม่ถูกต้อง', 'กรุณาตรวจสอบรูปแบบข้อความ JSON', 'error');
+            }
+        }
+
+        // =========================
+        // RECEIPT CONFIG & GENERATION
+        // =========================
+        function openReceiptConfigModal() {
+            setVal('rc-org-name', receiptConfig.orgName);
+            setVal('rc-org-addr', receiptConfig.orgAddr);
+            setVal('rc-round', receiptConfig.round);
+            setVal('rc-prefix', receiptConfig.prefix);
+            setVal('rc-start-no', receiptConfig.startNo);
+            setVal('rc-receiver', receiptConfig.receiver);
+            setVal('rc-position', receiptConfig.position);
+            setVal('rc-layout', receiptConfig.layout);
+            getEl('receipt-config-modal')?.classList.remove('hidden');
+        }
+        function closeReceiptConfigModal() {
+            getEl('receipt-config-modal')?.classList.add('hidden');
+        }
+        function saveReceiptConfig() {
+            receiptConfig = {
+                orgName: getVal('rc-org-name', DEFAULT_RECEIPT_CONFIG.orgName),
+                orgAddr: getVal('rc-org-addr', DEFAULT_RECEIPT_CONFIG.orgAddr),
+                round: getVal('rc-round', DEFAULT_RECEIPT_CONFIG.round),
+                prefix: getVal('rc-prefix', DEFAULT_RECEIPT_CONFIG.prefix),
+                startNo: Math.max(1, parseInt(getVal('rc-start-no', '1'), 10) || 1),
+                receiver: getVal('rc-receiver', DEFAULT_RECEIPT_CONFIG.receiver),
+                position: getVal('rc-position', DEFAULT_RECEIPT_CONFIG.position),
+                layout: getVal('rc-layout', '2perA4')
+            };
+            saveReceiptConfigLocal();
+            closeReceiptConfigModal();
+            Swal.fire({ icon: 'success', title: 'บันทึกการตั้งค่าใบเสร็จแล้ว', timer: 1300, showConfirmButton: false });
+        }
+
+        function assignReceiptNoIfNeeded(studentObj) {
+            if (savedReceiptsMap[studentObj.id]) return savedReceiptsMap[studentObj.id];
+            const usedCount = Object.keys(savedReceiptsMap).length;
+            const nextSeq = Math.max(receiptConfig.startNo, usedCount + 1);
+            const receiptNo = `${receiptConfig.prefix}${String(nextSeq).padStart(4, '0')}`;
+            const rec = {
+                receiptNo,
+                issuedAt: new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' }),
+                student: { ...studentObj }
+            };
+            savedReceiptsMap[studentObj.id] = rec;
+            saveReceiptsMapLocal();
+            return rec;
+        }
+
+        function thaiBahtText(amount) {
+            const num = Math.abs(Number(amount) || 0);
+            const [intPart, decPart] = num.toFixed(2).split('.');
+            const digits = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'];
+            const units = ['','สิบ','ร้อย','พัน','หมื่น','แสน','ล้าน'];
+            const convert = (s) => {
+                let res = '';
+                const len = s.length;
+                for (let i = 0; i < len; i++) {
+                    const n = parseInt(s[i], 10);
+                    const pos = len - i - 1;
+                    if (n !== 0) {
+                        if (pos === 1 && n === 1) res += 'สิบ';
+                        else if (pos === 1 && n === 2) res += 'ยี่สิบ';
+                        else if (pos === 0 && n === 1 && len > 1) res += 'เอ็ด';
+                        else res += digits[n] + units[pos % 6];
+                    }
+                    if (pos > 0 && pos % 6 === 0) res += 'ล้าน';
+                }
+                return res;
+            };
+            const b = parseInt(intPart, 10) === 0 ? 'ศูนย์' : convert(intPart);
+            const st = parseInt(decPart, 10) === 0 ? 'ถ้วน' : convert(decPart) + 'สตางค์';
+            return b + 'บาท' + st;
+        }
+
+        function buildReceiptCardHtml(rec, copyLabel = 'ต้นฉบับ') {
+            const s = rec.student;
+            return `
+                <div class="receipt-sheet border-2 border-slate-900 rounded-xl p-5 bg-white text-slate-900 space-y-3 text-xs">
+                    <div class="flex items-start justify-between border-b border-slate-300 pb-2.5">
+                        <div>
+                            <h4 class="font-bold text-base text-slate-900">${escapeHtml(receiptConfig.orgName)}</h4>
+                            <p class="text-[11px] text-slate-600">${escapeHtml(receiptConfig.orgAddr)}</p>
+                            <p class="text-[11px] font-semibold text-indigo-800 mt-0.5">ใบเสร็จรับเงินค่าสมัคร/ยืนยันสิทธิ์ (${escapeHtml(receiptConfig.round)})</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="inline-block px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold mb-1">${escapeHtml(copyLabel)}</span>
+                            <p class="font-mono font-bold text-sm">เลขที่: ${escapeHtml(rec.receiptNo)}</p>
+                            <p class="text-[11px] text-slate-600">วันที่: ${escapeHtml(rec.issuedAt)}</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px]">
+                        <p><strong>ได้รับเงินจาก:</strong> ${escapeHtml(s.name)}</p>
+                        <p><strong>รหัสผู้สมัคร:</strong> <span class="font-mono">${escapeHtml(s.id)}</span></p>
+                        <p><strong>ระดับชั้น:</strong> ${escapeHtml(s.level)}</p>
+                        <p><strong>สาขาวิชา:</strong> ${escapeHtml(s.major)}</p>
+                        <p class="col-span-2"><strong>รหัสธุรกรรม (Txn ID):</strong> <span class="font-mono">${escapeHtml(s.txRef || '-')}</span> | <strong>วันที่โอน:</strong> ${escapeHtml(s.payDate || '-')}</p>
+                    </div>
+                    <table class="w-full border-collapse text-[11px]">
+                        <thead><tr class="bg-slate-100"><th class="border border-slate-400 py-1.5 px-2 text-left">รายการชำระเงิน</th><th class="border border-slate-400 py-1.5 px-2 text-right w-32">จำนวนเงิน (บาท)</th></tr></thead>
+                        <tbody>
+                            <tr>
+                                <td class="border border-slate-400 py-2 px-2">ค่าขึ้นทะเบียน / ยืนยันสิทธิ์เข้าศึกษา (${escapeHtml(s.level)} - ${escapeHtml(s.major)})</td>
+                                <td class="border border-slate-400 py-2 px-2 text-right font-bold">${Number(s.paidAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                            </tr>
+                            <tr class="bg-slate-50 font-bold">
+                                <td class="border border-slate-400 py-1.5 px-2">ตัวอักษร: (${thaiBahtText(s.paidAmount)})</td>
+                                <td class="border border-slate-400 py-1.5 px-2 text-right">${Number(s.paidAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="pt-4 flex justify-end">
+                        <div class="text-center min-w-[200px] text-[11px]">
+                            <p class="mb-5">ลงชื่อ................................................ผู้รับเงิน</p>
+                            <p>(${escapeHtml(receiptConfig.receiver)})</p>
+                            <p class="text-slate-600">${escapeHtml(receiptConfig.position)}</p>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function showReceiptsModal(records, title) {
+            const area = getEl('receipt-print-area');
+            let html = '';
+            const layout = receiptConfig.layout;
+
+            if (layout === 'originalCopy') {
+                html = records.map(r => `<div class="receipt-page space-y-5">${buildReceiptCardHtml(r, 'ต้นฉบับ')}${buildReceiptCardHtml(r, 'สำเนา')}</div>`).join('');
+            } else if (layout === '2perA4') {
+                for (let i = 0; i < records.length; i += 2) {
+                    html += `<div class="receipt-page space-y-5">${buildReceiptCardHtml(records[i], 'ต้นฉบับ')}${records[i + 1] ? buildReceiptCardHtml(records[i + 1], 'ต้นฉบับ') : ''}</div>`;
+                }
+            } else {
+                html = records.map(r => `<div class="receipt-page">${buildReceiptCardHtml(r, 'ต้นฉบับ')}</div>`).join('');
+            }
+
+            area.innerHTML = html;
+            getEl('receipt-preview-title').textContent = title;
+            getEl('receipt-preview-subtitle').textContent = `จำนวนทั้งสิ้น ${records.length.toLocaleString()} ใบ • รันและบันทึกเลขใบเสร็จอัตโนมัติเรียบร้อยแล้ว`;
+            getEl('receipt-preview-modal')?.classList.remove('hidden');
+            renderDetailTable();
+        }
+
+        function openSingleReceiptPreview(id) {
+            const s = reconciledResults.find(r => r.id === id);
+            if (!s) return;
+            const rec = assignReceiptNoIfNeeded(s);
+            showReceiptsModal([rec], `ใบเสร็จรับเงิน: ${s.name}`);
+        }
+        function openDepartmentReceiptPreview(major, level) {
+            const list = reconciledResults.filter(r => r.major === major && r.level === level && r.paymentStatus !== 'unpaid');
+            if (!list.length) return Swal.fire('ไม่มีผู้ชำระเงิน', `ไม่พบผู้โอนเงินในสาขา ${major} (${level})`, 'warning');
+            const recs = list.map(s => assignReceiptNoIfNeeded(s));
+            showReceiptsModal(recs, `ใบเสร็จยกแผนก: ${major} (${level})`);
+        }
+        function openFilteredReceiptsPreview() {
+            const list = filteredResults.filter(r => r.paymentStatus && r.paymentStatus !== 'unpaid');
+            if (!list.length) return Swal.fire('ไม่มีรายการที่ชำระเงิน', 'กรุณากรองเฉพาะผู้ที่โอนเงินแล้ว', 'warning');
+            const recs = list.map(s => assignReceiptNoIfNeeded(s));
+            showReceiptsModal(recs, `ใบเสร็จรับเงินทั้งหมดตามตัวกรอง`);
+        }
+        function closeReceiptPreviewModal() {
+            document.body.classList.remove('printing-receipts');
+            getEl('receipt-preview-modal')?.classList.add('hidden');
+        }
+        function printIsolatedReceipts() {
+            document.body.classList.remove('printing-report');
+            document.body.classList.add('printing-receipts');
+            setTimeout(() => {
+                window.print();
+                setTimeout(() => document.body.classList.remove('printing-receipts'), 300);
+            }, 100);
+        }
+
+        // =========================
+        // FILTERED & DEPARTMENT REPORT PREVIEW (A4 / PDF)
+        // =========================
+        function getTabDisplayLabel(tab) {
+            return { all:'ทั้งหมด', paid_ok:'โอนแล้ว (ยอดตรง)', paid_mismatch:'ยอดไม่ตรง (ขาด/เกิน)', unpaid:'ยังไม่โอนเงิน', unmatched:'ไม่พบในรายชื่อ' }[tab] || 'ทั้งหมด';
+        }
+        function buildIsolatedReportHtml(rows, meta) {
+            const isUnmatched = meta.tab === 'unmatched';
+            const printNow = new Date().toLocaleString('th-TH', { dateStyle: 'long', timeStyle: 'short' });
+            let summaryBoxHtml = '';
+            let tableHtml = '';
+
+            if (isUnmatched) {
+                const totalAmt = rows.reduce((s, u) => s + Number(u.amount || 0), 0);
+                summaryBoxHtml = `<div class="grid grid-cols-2 gap-3 mb-4 text-xs"><div class="border border-slate-300 rounded-lg p-3 bg-slate-50"><p>จำนวนรายการที่ไม่พบในรายชื่อ</p><p class="text-lg font-bold">${rows.length.toLocaleString()} รายการ</p></div><div class="border border-slate-300 rounded-lg p-3 bg-emerald-50"><p>ยอดเงินรวมทั้งหมด</p><p class="text-lg font-bold text-emerald-700">${totalAmt.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</p></div></div>`;
+                tableHtml = `<table class="w-full border-collapse text-[11px]"><thead><tr class="bg-slate-100"><th class="border border-slate-400 py-2 px-2">ลำดับ</th><th class="border border-slate-400 py-2 px-2 text-left">รหัสที่ดึงได้</th><th class="border border-slate-400 py-2 px-2 text-left">ข้อความอ้างอิงเดิม</th><th class="border border-slate-400 py-2 px-2 text-left">รหัสธุรกรรม</th><th class="border border-slate-400 py-2 px-2 text-right">จำนวนเงิน</th><th class="border border-slate-400 py-2 px-2 text-left">วันที่/เวลา</th></tr></thead><tbody>${rows.map((u, i) => `<tr><td class="border border-slate-400 py-1.5 px-2 text-center">${i + 1}</td><td class="border border-slate-400 py-1.5 px-2 font-mono font-semibold">${escapeHtml(u.extractedId)}</td><td class="border border-slate-400 py-1.5 px-2">${escapeHtml(u.rawRef)}</td><td class="border border-slate-400 py-1.5 px-2 font-mono">${escapeHtml(u.txnid)}</td><td class="border border-slate-400 py-1.5 px-2 text-right font-semibold">${Number(u.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td><td class="border border-slate-400 py-1.5 px-2">${escapeHtml(u.date)}</td></tr>`).join('')}</tbody></table>`;
+            } else {
+                const total = rows.length;
+                const ok = rows.filter(r => r.paymentStatus === 'paid_ok').length;
+                const mm = rows.filter(r => r.paymentStatus === 'paid_mismatch').length;
+                const un = rows.filter(r => r.paymentStatus === 'unpaid').length;
+                const sumExp = rows.reduce((s, r) => s + Number(r.expectedFee || 0), 0);
+                const sumPaid = rows.reduce((s, r) => s + Number(r.paidAmount || 0), 0);
+                const sumDiff = rows.reduce((s, r) => s + Number(r.diffAmount || 0), 0);
+                const dp = sumDiff > 0.009 ? '+' : '';
+                summaryBoxHtml = `
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mb-4 text-[11px]">
+                        <div class="border border-slate-300 rounded-lg p-2 bg-slate-50"><p>ทั้งหมด</p><p class="text-base font-bold">${total.toLocaleString()} คน</p></div>
+                        <div class="border border-emerald-300 rounded-lg p-2 bg-emerald-50"><p>โอนแล้ว (ตรง)</p><p class="text-base font-bold text-emerald-700">${ok.toLocaleString()} คน</p></div>
+                        <div class="border border-amber-300 rounded-lg p-2 bg-amber-50"><p>ยอดไม่ตรง</p><p class="text-base font-bold text-amber-700">${mm.toLocaleString()} คน</p></div>
+                        <div class="border border-rose-300 rounded-lg p-2 bg-rose-50"><p>ยังไม่โอน</p><p class="text-base font-bold text-rose-700">${un.toLocaleString()} คน</p></div>
+                        <div class="border border-slate-300 rounded-lg p-2 bg-white"><p>ต้องชำระรวม</p><p class="text-sm font-bold">${sumExp.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</p></div>
+                        <div class="border border-emerald-300 rounded-lg p-2 bg-white"><p>โอนจริงรวม</p><p class="text-sm font-bold text-emerald-700">${sumPaid.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</p></div>
+                        <div class="border border-rose-300 rounded-lg p-2 bg-white"><p>ส่วนต่าง/คงค้าง</p><p class="text-sm font-bold text-rose-700">${dp}${sumDiff.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</p></div>
+                    </div>`;
+                tableHtml = `<table class="w-full border-collapse text-[10.5px]"><thead><tr class="bg-slate-100"><th class="border border-slate-400 py-2 px-1.5">ลำดับ</th><th class="border border-slate-400 py-2 px-1.5 text-left">รหัสผู้สมัคร</th><th class="border border-slate-400 py-2 px-2 text-left">ชื่อ - นามสกุล</th><th class="border border-slate-400 py-2 px-1.5">ระดับชั้น</th><th class="border border-slate-400 py-2 px-2 text-left">สาขาวิชา</th><th class="border border-slate-400 py-2 px-1.5 text-right">ต้องชำระ</th><th class="border border-slate-400 py-2 px-1.5 text-right">โอนจริง</th><th class="border border-slate-400 py-2 px-1.5 text-right">ส่วนต่าง</th><th class="border border-slate-400 py-2 px-1.5 text-left">รหัสธุรกรรม</th><th class="border border-slate-400 py-2 px-1.5">เลขใบเสร็จ</th><th class="border border-slate-400 py-2 px-1.5">สถานะ</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td class="border border-slate-400 py-1.5 px-1.5 text-center">${i + 1}</td><td class="border border-slate-400 py-1.5 px-1.5 font-mono font-semibold">${escapeHtml(r.id)}</td><td class="border border-slate-400 py-1.5 px-2">${escapeHtml(r.name)}</td><td class="border border-slate-400 py-1.5 px-1.5 text-center">${escapeHtml(r.level)}</td><td class="border border-slate-400 py-1.5 px-2">${escapeHtml(r.major)}</td><td class="border border-slate-400 py-1.5 px-1.5 text-right">${r.expectedFee.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td><td class="border border-slate-400 py-1.5 px-1.5 text-right font-semibold">${r.paidAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td><td class="border border-slate-400 py-1.5 px-1.5 text-right">${r.diffAmount > 0.009 ? '+' : ''}${r.diffAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td><td class="border border-slate-400 py-1.5 px-1.5 font-mono text-[10px]">${escapeHtml(r.txRef || '-')}</td><td class="border border-slate-400 py-1.5 px-1.5 text-center font-mono text-[10px]">${escapeHtml(savedReceiptsMap[r.id]?.receiptNo || '-')}</td><td class="border border-slate-400 py-1.5 px-1.5 text-center">${escapeHtml(r.statusNote)}</td></tr>`).join('')}</tbody></table>`;
+            }
+
+            return `
+                <div class="space-y-4">
+                    <div class="border-b-2 border-slate-900 pb-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                        <div>
+                            <h2 class="text-lg font-bold">วิทยาลัยเทคนิคสุพรรณบุรี - รายงานตรวจสอบยอดโอนเงินเข้าถุงเงิน (รอบโควตา)</h2>
+                            <p class="text-xs text-slate-700 mt-1"><strong>ระดับชั้น:</strong> ${escapeHtml(meta.levelLabel)} | <strong>แผนก/สาขาวิชา:</strong> ${escapeHtml(meta.majorLabel)} | <strong>สถานะ:</strong> ${escapeHtml(meta.statusLabel)}</p>
+                        </div>
+                        <div class="text-xs text-slate-600 text-left sm:text-right"><p>วันที่พิมพ์: ${escapeHtml(printNow)}</p><p>รวมทั้งสิ้น: ${rows.length.toLocaleString()} รายการ</p></div>
+                    </div>
+                    ${summaryBoxHtml}
+                    ${tableHtml}
+                    <div class="pt-10 flex justify-end print-break-inside-avoid">
+                        <div class="text-center text-xs min-w-[260px]">
+                            <p class="mb-8">ลงชื่อ.............................................................ผู้ตรวจสอบ</p>
+                            <p class="mb-1">(..........................................................................)</p>
+                            <p>วันที่........./........./...........</p>
+                        </div>
+                    </div>
+                </div>`;
+        }
+        function openFilteredReportPreview() {
+            if (!reconciledResults.length && !unmatchedBankRows.length) return Swal.fire('ยังไม่มีข้อมูล', 'กรุณาประมวลผลตรวจสอบยอดเงินก่อน', 'warning');
+            const lv = getVal('filter-level', 'ALL');
+            const mj = getVal('filter-major', 'ALL');
+            const meta = { tab: activeTab, levelLabel: lv === 'ALL' ? 'ทุกระดับชั้น' : lv, majorLabel: mj === 'ALL' ? 'ทุกสาขาวิชา / แผนก' : mj, statusLabel: getTabDisplayLabel(activeTab) };
+            getEl('report-print-area').innerHTML = buildIsolatedReportHtml(filteredResults, meta);
+            getEl('report-preview-title').textContent = `รายงานตรวจสอบยอดโอนเงิน (${meta.majorLabel})`;
+            getEl('report-preview-subtitle').textContent = `ระดับชั้น: ${meta.levelLabel} • สถานะ: ${meta.statusLabel} • ${filteredResults.length.toLocaleString()} รายการ`;
+            getEl('report-preview-modal')?.classList.remove('hidden');
+        }
+        function openDepartmentReportPreview(major, level) {
+            const rows = reconciledResults.filter(r => r.major === major && r.level === level);
+            if (!rows.length) return Swal.fire('ไม่พบข้อมูล', `ไม่พบรายชื่อในสาขา ${major} (${level})`, 'warning');
+            const meta = { tab: 'all', levelLabel: level, majorLabel: major, statusLabel: 'ทั้งหมด (เฉพาะแผนกนี้)' };
+            getEl('report-print-area').innerHTML = buildIsolatedReportHtml(rows, meta);
+            getEl('report-preview-title').textContent = `รายงานเฉพาะแผนก: ${major} (${level})`;
+            getEl('report-preview-subtitle').textContent = `ครบทั้ง ${rows.length.toLocaleString()} คน • พร้อมพิมพ์กระดาษ A4 / บันทึก PDF`;
+            getEl('report-preview-modal')?.classList.remove('hidden');
+        }
+        function closeReportPreviewModal() {
+            document.body.classList.remove('printing-report');
+            getEl('report-preview-modal')?.classList.add('hidden');
+        }
+        function printIsolatedReport() {
+            document.body.classList.remove('printing-receipts');
+            document.body.classList.add('printing-report');
+            setTimeout(() => {
+                window.print();
+                setTimeout(() => document.body.classList.remove('printing-report'), 300);
+            }, 100);
+        }
+
+        // =========================
+        // EXCEL EXPORTS
+        // =========================
+        function toSheetRows(list) {
+            return list.map((r, i) => ({
+                'ลำดับ': i + 1,
+                'รหัสผู้สมัคร': r.id,
+                'ชื่อ-สกุล': r.name,
+                'ระดับชั้น': r.level,
+                'สาขาวิชา': r.major,
+                'ยอดต้องชำระ': r.expectedFee,
+                'ยอดโอนจริง': r.paidAmount,
+                'ส่วนต่าง': r.diffAmount,
+                'รหัสธุรกรรม (Txn ID)': r.txRef || '',
+                'วันที่/เวลาโอน': r.payDate || '',
+                'เลขที่ใบเสร็จ': savedReceiptsMap[r.id]?.receiptNo || '',
+                'สถานะ': r.statusNote
+            }));
+        }
+        function exportAllExcel() {
+            if (!reconciledResults.length) return Swal.fire('ไม่มีข้อมูล', 'กรุณาประมวลผลก่อน', 'warning');
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(reconciledResults)), 'รายชื่อทั้งหมด');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(reconciledResults.filter(r => r.paymentStatus === 'paid_ok'))), 'โอนแล้ว-ยอดตรง');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(reconciledResults.filter(r => r.paymentStatus === 'paid_mismatch'))), 'ยอดไม่ตรง');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(reconciledResults.filter(r => r.paymentStatus === 'unpaid'))), 'ยังไม่โอน');
+            XLSX.writeFile(wb, `สรุปยอดโอนถุงเงิน_โควตา_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        }
+        function exportByDepartmentExcel() {
+            if (!reconciledResults.length) return Swal.fire('ไม่มีข้อมูล', 'กรุณาประมวลผลก่อน', 'warning');
+            const wb = XLSX.utils.book_new();
+            const grp = {};
+            reconciledResults.forEach(r => {
+                const k = `${r.level}_${r.major}`;
+                if (!grp[k]) grp[k] = [];
+                grp[k].push(r);
+            });
+            Object.entries(grp).forEach(([k, rows]) => {
+                const safeName = k.replace(/[\\/?*[\]:]/g, '').slice(0, 30);
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(rows)), safeName);
+            });
+            XLSX.writeFile(wb, `สรุปแยกแผนก_ถุงเงิน_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        }
+        function exportSingleDepartment(major, level) {
+            const rows = reconciledResults.filter(r => r.major === major && r.level === level);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(toSheetRows(rows)), `${level}_${major}`.slice(0, 30));
+            XLSX.writeFile(wb, `รายงาน_${level}_${major}.xlsx`);
+        }
+
+        // =========================
+        // RECEIPT REGISTRY LOGIC
+        // =========================
+        function populateRegistryMajorFilter() {
+            const majors = [...new Set(Object.values(savedReceiptsMap).map(r => r.student.major))].sort();
+            const sel = getEl('reg-filter-major');
+            sel.innerHTML = '<option value="ALL">ทุกสาขาวิชา / แผนก</option>' + majors.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+        }
+        function getFilteredRegistry() {
+            const q = getVal('reg-search', '').trim().toLowerCase();
+            const lv = getVal('reg-filter-level', 'ALL');
+            const mj = getVal('reg-filter-major', 'ALL');
+            return Object.values(savedReceiptsMap).filter(rec => {
+                const s = rec.student;
+                if (lv !== 'ALL' && s.level !== lv) return false;
+                if (mj !== 'ALL' && s.major !== mj) return false;
+                if (q && !`${rec.receiptNo} ${s.id} ${s.name} ${s.txRef || ''}`.toLowerCase().includes(q)) return false;
+                return true;
+            });
+        }
+        function renderRegistryTable() {
+            const list = getFilteredRegistry();
+            const tbody = getEl('registry-tbody');
+            tbody.innerHTML = list.length ? list.map(rec => {
+                const s = rec.student;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-mono font-bold text-violet-700">${escapeHtml(rec.receiptNo)}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(rec.issuedAt)}</td>
+                        <td class="py-2.5 px-3 font-mono">${escapeHtml(s.id)}</td>
+                        <td class="py-2.5 px-3 font-medium">${escapeHtml(s.name)}</td>
+                        <td class="py-2.5 px-2 text-center">${escapeHtml(s.level)}</td>
+                        <td class="py-2.5 px-3">${escapeHtml(s.major)}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-emerald-700">${Number(s.paidAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(s.txRef || '-')}</td>
+                        <td class="py-2.5 px-3 text-center"><button type="button" onclick="showReceiptsModal([savedReceiptsMap['${escapeHtml(s.id).replace(/'/g, "\\'")}']], 'พิมพ์ซ้ำใบเสร็จ: ${escapeHtml(rec.receiptNo)}')" class="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 text-xs font-semibold cursor-pointer">พิมพ์ซ้ำ</button></td>
+                    </tr>`;
+            }).join('') : `<tr><td colspan="9" class="py-8 text-center text-slate-400">ยังไม่มีใบเสร็จที่บันทึกไว้ในทะเบียน</td></tr>`;
+        }
+        function printRegistryFiltered() {
+            const list = getFilteredRegistry();
+            if (!list.length) return Swal.fire('ไม่มีรายการ', 'ไม่พบใบเสร็จที่ตรงกับตัวกรอง', 'warning');
+            showReceiptsModal(list, 'พิมพ์ใบเสร็จรับเงินจากทะเบียน');
+        }
+        function exportRegistryExcel() {
+            const list = getFilteredRegistry();
+            if (!list.length) return Swal.fire('ไม่มีรายการ', 'ไม่มีใบเสร็จสำหรับส่งออก', 'warning');
+            const rows = list.map((rec, i) => ({
+                'ลำดับ': i + 1,
+                'เลขที่ใบเสร็จ': rec.receiptNo,
+                'วันที่ออก': rec.issuedAt,
+                'รหัสผู้สมัคร': rec.student.id,
+                'ชื่อ-สกุล': rec.student.name,
+                'ระดับชั้น': rec.student.level,
+                'สาขาวิชา': rec.student.major,
+                'จำนวนเงิน': rec.student.paidAmount,
+                'รหัสธุรกรรม': rec.student.txRef || ''
+            }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'ทะเบียนใบเสร็จ');
+            XLSX.writeFile(wb, `ทะเบียนใบเสร็จรับเงิน_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        }
+        function exportRegistryJson() {
+            const blob = new Blob([JSON.stringify(savedReceiptsMap, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tungngern-receipt-registry-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
+        }
+        function importRegistryJson(file) {
+            if (!file) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                try {
+                    const obj = JSON.parse(e.target.result);
+                    savedReceiptsMap = { ...savedReceiptsMap, ...obj };
+                    saveReceiptsMapLocal();
+                    populateRegistryMajorFilter();
+                    renderRegistryTable();
+                    Swal.fire('นำเข้าสำเร็จ', 'กู้คืนทะเบียนใบเสร็จรับเงินเรียบร้อยแล้ว', 'success');
+                } catch (err) {
+                    Swal.fire('ไฟล์ไม่ถูกต้อง', 'ไม่สามารถอ่านไฟล์ JSON ได้', 'error');
+                }
+            };
+            r.readAsText(file);
+        }
+        function toggleRegistryJsonPanel() {
+            const p = getEl('registry-json-panel');
+            p.classList.toggle('hidden');
+            if (!p.classList.contains('hidden')) setVal('registry-json-textarea', JSON.stringify(savedReceiptsMap, null, 2));
+        }
+        function copyRegistryJsonText() {
+            const ta = getEl('registry-json-textarea');
+            ta.select();
+            document.execCommand('copy');
+            Swal.fire({ icon: 'success', title: 'คัดลอก JSON แล้ว', timer: 1200, showConfirmButton: false });
+        }
+        function applyRegistryJsonText() {
+            try {
+                const obj = JSON.parse(getVal('registry-json-textarea', '{}'));
+                savedReceiptsMap = { ...savedReceiptsMap, ...obj };
+                saveReceiptsMapLocal();
+                populateRegistryMajorFilter();
+                renderRegistryTable();
+                Swal.fire('นำเข้าสำเร็จ', 'อัปเดตทะเบียนใบเสร็จเรียบร้อยแล้ว', 'success');
+            } catch (e) {
+                Swal.fire('JSON ไม่ถูกต้อง', 'กรุณาตรวจสอบรูปแบบข้อความ JSON', 'error');
+            }
+        }
+        function clearRegistry() {
+            Swal.fire({
+                title: 'ยืนยันล้างทะเบียนใบเสร็จ?',
+                text: 'ข้อมูลเลขที่ใบเสร็จทั้งหมดที่บันทึกไว้จะถูกลบ',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#e11d48',
+                confirmButtonText: 'ล้างข้อมูล',
+                cancelButtonText: 'ยกเลิก'
+            }).then(res => {
+                if (res.isConfirmed) {
+                    savedReceiptsMap = {};
+                    saveReceiptsMapLocal();
+                    renderRegistryTable();
+                    if (reconciledResults.length) renderDetailTable();
+                }
+            });
+        }
+
+        // =========================
+        // DEMO DATA
+        // =========================
+        function loadDemoData() {
+            feeConfig = {
+                pvcAmount: 500,
+                pvsDefaultAmount: 1200,
+                btechDefaultAmount: 2200,
+                majorFees: {
+                    'ปวส.__เทคโนโลยีคอมพิวเตอร์': 1800,
+                    'ปวส.__ช่างกลโรงงาน': 1200,
+                    'ทล.บ.__เทคโนโลยีไฟฟ้า': 2500
+                }
+            };
+            saveFeeConfigLocal();
+
+            rawStudentRows = [
+                ['รหัสผู้สมัคร', 'ชื่อ-สกุล', 'ระดับชั้น', 'สาขาวิชา', 'เบอร์โทร'],
+                ['20101700101', 'นายสมชาย ใจดี', 'ปวช.', 'ช่างยนต์', '0811112222'],
+                ['20101700102', 'นางสาวสมหญิง รักเรียน', 'ปวช.', 'ช่างยนต์', '0812223333'],
+                ['20104700201', 'นายกิตติพงศ์ ขยันยิ่ง', 'ปวช.', 'ช่างไฟฟ้ากำลัง', '0823334444'],
+                ['30101700301', 'นายภูมิพัฒน์ พัฒนาการ', 'ปวส.', 'เทคโนโลยีคอมพิวเตอร์', '0834445555'],
+                ['30101700302', 'นางสาวณัฐชา สายใจ', 'ปวส.', 'เทคโนโลยีคอมพิวเตอร์', '0835556666'],
+                ['30102700401', 'นายวรเมธ กล้าหาญ', 'ปวส.', 'ช่างกลโรงงาน', '0846667777'],
+                ['40101700501', 'นายธนกร วงศ์สุวรรณ', 'ทล.บ.', 'เทคโนโลยีไฟฟ้า', '0857778888'],
+                ['40101700502', 'นางสาวปาริชาติ ใจงาม', 'ทล.บ.', 'เทคโนโลยีไฟฟ้า', '0858889999']
+            ];
+
+            rawBankRows = [
+                ['รายงานสรุปยอดเงินโอนเข้า - ระบบถุงเงิน วิทยาลัยเทคนิคสุพรรณบุรี'],
+                ['วันที่ส่งออก: 17/12/2569'],
+                [''],
+                ['รหัสอ้างอิง (Ref2)', 'จำนวนเงิน', 'รหัสธุรกรรม (Txn ID)', 'วันที่/เวลา', 'ช่องทาง'],
+                ['ชำระค่าสมัคร 20101700101', '500.00', 'TXN202612170001', '17/12/2569 09:10', 'Thai QR'],
+                ['ชำระค่าสมัคร 20101700102', '300.00', 'TXN202612170002', '17/12/2569 09:22', 'Thai QR'],
+                ['30101700301', '1,800.00', 'TXN202612170003', '17/12/2569 10:05', 'Krungthai NEXT'],
+                ['30102700401', '1,500.00', 'TXN202612170004', '17/12/2569 10:40', 'Thai QR'],
+                ['40101700501', '2,500.00', 'TXN202612170005', '17/12/2569 11:15', 'Thai QR'],
+                ['99999999999', '500.00', 'TXN202612179999', '17/12/2569 11:50', 'Thai QR']
+            ];
+
+            getEl('student-file-name').textContent = 'Demo_รายชื่อนักศึกษาโควตา.xlsx';
+            getEl('bank-file-name').textContent = 'Demo_รายงานเดินบัญชีถุงเงิน.csv';
+            getEl('student-file-badge')?.classList.remove('hidden');
+            getEl('student-header-controls')?.classList.remove('hidden');
+            getEl('student-mapping-wrap')?.classList.remove('hidden');
+            getEl('bank-header-controls')?.classList.remove('hidden');
+            getEl('bank-mapping-wrap')?.classList.remove('hidden');
+
+            autoDetectAndApplyHeader('student');
+            autoDetectAndApplyHeader('bank');
+            switchMainTab('reconcile');
+            processReconciliation();
+        }
+    </script>
+</body>
+</html>
